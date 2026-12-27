@@ -1,0 +1,5 @@
+Flask>=3.1,<4
+waitress>=3.0,<4
+requests>=2.32,<3
+tzdata
+anthropic>=2.25,<3

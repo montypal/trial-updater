@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Team sign-in · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="wrap login-wrap">
+  <form class="card login-card" method="post" action="{{ url_for('login') }}">
+    <h1>Team sign-in</h1>
+    <p class="muted">For the people who enroll physicians and manage alerts.</p>
+    {% if locked %}
+      <p class="notice notice-warn">The admin area is locked. Set an <code>ADMIN_PASSWORD</code> in the app's settings to open it.</p>
+    {% endif %}
+    {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button class="btn btn-primary" type="submit">Sign in</button>
+  </form>
+</section>
+{% endblock %}

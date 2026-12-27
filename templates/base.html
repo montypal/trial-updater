@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <meta name="description" content="{{ app_name }} asks physicians by text which clinical trials just opened, matches each one to ClinicalTrials.gov and posts it here.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="{{ url_for('feed') }}">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <path class="mark-bubble" d="M7 6h26a5 5 0 0 1 5 5v15a5 5 0 0 1-5 5H19l-8.5 6.5V31H7a5 5 0 0 1-5-5V11a5 5 0 0 1 5-5z"/>
+          <path class="mark-pulse" d="M8 19h6l3-7 5 13 3-6h7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-name">{{ app_name }}</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="{{ url_for('feed') }}" {% if request.endpoint == 'feed' %}aria-current="page"{% endif %}>Alerts</a>
+        <a href="{{ url_for('how') }}" {% if request.endpoint == 'how' %}aria-current="page"{% endif %}>How it works</a>
+        {% if is_admin %}
+          <a href="{{ url_for('admin') }}" {% if request.endpoint == 'admin' %}aria-current="page"{% endif %}>Admin</a>
+        {% else %}
+          <a class="nav-quiet" href="{{ url_for('login') }}">Team sign-in</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main>{% block content %}{% endblock %}</main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>{{ app_name }}</strong> shares what physicians tell us about trials open at their own centers. Study details come from ClinicalTrials.gov.</p>
+      <p>This is not medical advice. Always confirm eligibility and enrollment with the study team.</p>
+    </div>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,525 @@
+/* Admin area: enroll physicians, run the simulated phone, manage alerts. */
+(function () {
+  "use strict";
+  var el = TU.el;
+  var state = { physicians: [], alerts: [], reviews: [], failed: [], setup: {} };
+  var demo = { physicianId: null, lastId: 0, waiting: false, timer: null, seenAlertIds: null };
+  var drawer = { physicianId: null };
+  var lastSnapshot = "";
+
+  // ---- talking to the server ---------------------------------------------
+  function api(path, options) {
+    options = options || {};
+    var headers = { "X-Requested-With": "TrialUpdater", Accept: "application/json" };
+    var body = options.body;
+    if (body && !(body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(body);
+    }
+    return fetch(path, { method: options.method || "GET", headers: headers, body: body, credentials: "same-origin" })
+      .then(function (response) {
+        if (response.status === 401) { window.location.href = "/admin/login"; throw new Error("Signed out"); }
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (!response.ok) throw new Error(data.error || data.detail || "Something went wrong.");
+          return data;
+        });
+      });
+  }
+
+  var toastTimer;
+  function toast(message, isError) {
+    var node = document.getElementById("toast");
+    node.textContent = message;
+    node.className = "toast" + (isError ? " is-error" : "");
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { node.hidden = true; }, isError ? 6000 : 3200);
+  }
+
+  function refresh() {
+    return api("/admin/api/state").then(function (data) {
+      var snapshot = JSON.stringify(data);
+      if (snapshot === lastSnapshot) return;      // nothing changed: leave the page alone
+      lastSnapshot = snapshot;
+      state = data;
+      renderAll();
+    }).catch(function (error) { if (error.message !== "Signed out") console.warn(error); });
+  }
+
+  // ---- tabs ---------------------------------------------------------------
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function selectTab(tab) {
+    tabs.forEach(function (other) {
+      var active = other === tab;
+      other.setAttribute("aria-selected", active ? "true" : "false");
+      other.tabIndex = active ? 0 : -1;
+      document.getElementById(other.getAttribute("aria-controls")).hidden = !active;
+    });
+    if (tab.id === "tab-demo") startDemoPolling(); else { stopDemoPolling(); setPresenting(false); }
+    try { history.replaceState(null, "", "#" + tab.id.replace("tab-", "")); } catch (e) { /* ignore */ }
+  }
+  tabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () { selectTab(tab); });
+    tab.addEventListener("keydown", function (event) {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      var next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      selectTab(next);
+    });
+  });
+
+  // ---- rendering ----------------------------------------------------------
+  function renderAll() {
+    renderBanner();
+    renderPhysicians();
+    renderDemoPicker();
+    renderDemoFeed();
+    renderAlerts();
+    renderReviews();
+    renderSetup();
+    document.getElementById("count-physicians").textContent = state.physicians.length || "";
+    document.getElementById("count-alerts").textContent = state.alerts.length || "";
+    document.getElementById("count-review").textContent = state.reviews.length || "";
+  }
+
+  function renderBanner() {
+    var banner = document.getElementById("banner");
+    banner.textContent = "";
+    if (state.setup.twilio) {
+      if (state.failed.length) {
+        var latest = state.failed[0];
+        banner.appendChild(el("strong", { text: "A text did not go through. " }));
+        banner.appendChild(document.createTextNode(
+          (latest.physician_name ? "To " + latest.physician_name + ": " : "") + (latest.error || "")));
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+      return;
+    }
+    banner.appendChild(el("strong", { text: "Real texting is not switched on yet. " }));
+    banner.appendChild(document.createTextNode(
+      "No text messages are being sent. Use the Live demo tab to run the conversation on a simulated phone, and see Setup for how to connect Twilio."));
+    banner.hidden = false;
+  }
+
+  function statusBadge(p) {
+    if (p.opted_out) return el("span", { class: "badge badge-bad", text: "Opted out" });
+    if (!p.active) return el("span", { class: "badge badge-quiet", text: "Paused" });
+    if (p.state !== "IDLE") return el("span", { class: "badge", text: "In conversation" });
+    return el("span", { class: "badge badge-quiet", text: "Active" });
+  }
+
+  function cadenceText(p) {
+    return p.cadence_mode === "fixed"
+      ? "Every " + p.fixed_interval_days + " days"
+      : "Smart, currently every " + p.interval_days + " days";
+  }
+
+  function nextText(p) {
+    if (p.opted_out) return "None (opted out)";
+    if (!p.active) return "Paused";
+    if (p.state !== "IDLE") return p.state_label;
+    if (!p.next_outreach_at) return "Not scheduled. Send the first one yourself.";
+    var due = new Date(p.next_outreach_at) <= new Date();
+    if (due) return state.setup.twilio ? "Due now (goes out in sending hours)" : "Due, waiting for Twilio";
+    return TU.formatDay(p.next_outreach_at);
+  }
+
+  function renderPhysicians() {
+    var list = document.getElementById("physician-list");
+    list.textContent = "";
+    document.getElementById("physician-empty").hidden = state.physicians.length !== 0;
+    state.physicians.forEach(function (p) {
+      var facts = el("dl", { class: "facts" },
+        el("div", null, el("dt", { text: "Check-ins" }), el("dd", { text: cadenceText(p) })),
+        el("div", null, el("dt", { text: "Next check-in" }), el("dd", { text: nextText(p) })),
+        el("div", null, el("dt", { text: "Last reply" }), el("dd", { text: p.last_reply_at ? TU.formatWhen(p.last_reply_at) : "None yet" })),
+        el("div", null, el("dt", { text: "Trials reported" }), el("dd", { text: String(p.alert_count) })));
+
+      var textNow = el("button", {
+        class: "btn btn-primary btn-small", type: "button", text: "Text now",
+        disabled: !p.can_message || !state.setup.twilio,
+        title: !state.setup.twilio ? "Connect Twilio first (see Setup)" : (p.cannot_message_reason || "Send a real check-in text now"),
+        onclick: function () {
+          if (!window.confirm("Send a real text message to " + p.first_name + " " + p.last_name + " now?")) return;
+          api("/admin/api/physicians/" + p.id + "/outreach", { method: "POST", body: { channel: "sms" } })
+            .then(function (data) { toast(data.detail || "Sent."); refresh(); })
+            .catch(function (error) { toast(error.message, true); refresh(); });
+        }
+      });
+      var actions = el("div", { class: "btn-row" },
+        textNow,
+        el("button", { class: "btn btn-ghost btn-small", type: "button", text: "Conversation", onclick: function () { openDrawer(p); } }),
+        el("button", { class: "btn btn-ghost btn-small", type: "button", text: "Try on demo phone", onclick: function () {
+          demo.physicianId = p.id; demo.lastId = 0;
+          document.getElementById("demo-thread").textContent = "";
+          renderDemoPicker();
+          selectTab(document.getElementById("tab-demo"));
+        } }),
+        el("button", { class: "btn btn-ghost btn-small", type: "button", text: p.active ? "Pause" : "Resume", onclick: function () {
+          api("/admin/api/physicians/" + p.id, { method: "POST", body: { action: "set_active", active: !p.active } })
+            .then(refresh).catch(function (error) { toast(error.message, true); });
+        } }),
+        el("button", { class: "btn btn-danger btn-small", type: "button", text: "Remove", onclick: function () {
+          var warning = "Remove " + p.first_name + " " + p.last_name + "? This also deletes their messages and the "
+            + p.alert_count + " alert(s) they reported. This cannot be undone.";
+          if (!window.confirm(warning)) return;
+          api("/admin/api/physicians/" + p.id, { method: "POST", body: { action: "delete" } })
+            .then(function () { toast("Removed."); refresh(); }).catch(function (error) { toast(error.message, true); });
+        } }));
+
+      list.appendChild(el("article", { class: "physician" },
+        el("div", { class: "physician-top" },
+          el("div", null,
+            el("div", { class: "physician-name", text: p.first_name + " " + p.last_name }),
+            el("div", { class: "physician-sub" }, p.institution + " · ", el("span", { class: "mono", text: p.phone }))),
+          statusBadge(p)),
+        facts,
+        actions));
+    });
+  }
+
+  function renderAlerts() {
+    var list = document.getElementById("alert-list");
+    list.textContent = "";
+    document.getElementById("alert-empty").hidden = state.alerts.length !== 0;
+    state.alerts.forEach(function (alert) {
+      function act(action, confirmText) {
+        return function () {
+          if (confirmText && !window.confirm(confirmText)) return;
+          api("/admin/api/alerts/" + alert.id, { method: "POST", body: { action: action } })
+            .then(refresh).catch(function (error) { toast(error.message, true); });
+        };
+      }
+      list.appendChild(el("div", { class: "row" + (alert.hidden ? " is-hidden" : "") },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title", text: TU.studyName(alert) + " · " + alert.nct_id }),
+          el("div", { class: "row-sub", text: alert.physician_display + " · " + alert.institution + " · " + TU.formatWhen(alert.created_at)
+            + (alert.channel === "sim" ? " · from the demo phone" : " · by text") + (alert.hidden ? " · hidden from the site" : "") })),
+        el("div", { class: "row-actions" },
+          el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.hidden ? "Show on site" : "Hide", onclick: act(alert.hidden ? "show" : "hide") }),
+          el("button", { class: "btn btn-danger btn-small", type: "button", text: "Delete", onclick: act("delete", "Delete this alert for good?") }))));
+    });
+  }
+
+  var REASONS = {
+    screenshot: "Sent a screenshot that needs reading",
+    no_match: "Trial name did not match a ClinicalTrials.gov record",
+    registry_unavailable: "ClinicalTrials.gov was not answering"
+  };
+
+  function renderReviews() {
+    var list = document.getElementById("review-list");
+    // Keep whatever is being typed into an NCT box across refreshes.
+    var typed = {};
+    Array.prototype.forEach.call(list.querySelectorAll("input[data-review]"), function (input) {
+      typed[input.getAttribute("data-review")] = input.value;
+    });
+    var focused = document.activeElement && document.activeElement.getAttribute("data-review");
+    list.textContent = "";
+    document.getElementById("review-empty").hidden = state.reviews.length !== 0;
+    state.reviews.forEach(function (review) {
+      var input = el("input", { type: "text", placeholder: "NCT01234567", "data-review": review.id, "aria-label": "NCT number", maxlength: 14 });
+      if (typed[review.id]) input.value = typed[review.id];
+      function settle(nct) {
+        api("/admin/api/reviews/" + review.id, { method: "POST", body: nct ? { nct_id: nct } : {} })
+          .then(function (data) { toast(data.detail || "Done."); refresh(); })
+          .catch(function (error) { toast(error.message, true); });
+      }
+      list.appendChild(el("div", { class: "row" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title", text: review.physician_name }),
+          el("div", { class: "row-sub", text: (REASONS[review.reason] || review.reason) + " · " + TU.formatWhen(review.created_at) }),
+          review.raw_text ? el("p", { class: "row-quote", text: "“" + review.raw_text + "”" }) : null,
+          review.has_image ? el("img", { class: "row-thumb", src: "/admin/media/" + review.message_id, alt: "Screenshot the physician sent" }) : null),
+        el("div", { class: "row-actions" },
+          input,
+          el("button", { class: "btn btn-primary btn-small", type: "button", text: "Post alert", onclick: function () {
+            if (!input.value.trim()) { toast("Type the NCT number first.", true); return; }
+            settle(input.value.trim());
+          } }),
+          el("button", { class: "btn btn-ghost btn-small", type: "button", text: "Dismiss", onclick: function () { settle(null); } }))));
+      if (String(review.id) === focused) input.focus();
+    });
+  }
+
+  function setupItem(ok, title, body) {
+    var content = el("div", null, el("h3", { text: title }));
+    body.forEach(function (node) { content.appendChild(node); });
+    return el("div", { class: "setup-item" + (ok ? " is-ok" : "") },
+      el("span", { class: "setup-mark", text: ok ? "✓" : "!" }), content);
+  }
+
+  function renderSetup() {
+    var s = state.setup;
+    var list = document.getElementById("setup-list");
+    list.textContent = "";
+
+    list.appendChild(setupItem(s.twilio, "Real text messages (Twilio)", s.twilio ? [
+      el("p", { text: "Connected. Check-in texts go out on schedule." }),
+      el("p", { text: "In Twilio, the phone number's “A message comes in” webhook must point here:" }),
+      el("code", { class: "copy-line", text: s.webhook_url || "(set PUBLIC_BASE_URL so this address can be shown)" })
+    ] : [
+      el("p", { text: "Not connected, so no texts are sent. Everything else works, and the Live demo tab runs the full conversation on a simulated phone." }),
+      el("ol", null,
+        el("li", { text: "Create a Twilio account, add a payment method and buy a phone number that can send SMS." }),
+        el("li", { text: "Register the number for US texting (A2P 10DLC, or toll-free verification). Carriers block unregistered numbers, and approval can take several days." }),
+        el("li", { text: "In the hosting settings, add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER, then redeploy." }),
+        el("li", null, "In Twilio, set the number's “A message comes in” webhook (HTTP POST) to: ",
+          el("code", { class: "copy-line", text: s.webhook_url || "https://YOUR-SITE/webhooks/twilio/sms" })))
+    ]));
+
+    list.appendChild(setupItem(s.vision, "Reading screenshots automatically", s.vision ? [
+      el("p", { text: "On. When a physician texts a screenshot, the trial name or NCT number is read from it and matched." })
+    ] : [
+      el("p", { text: "Off. Screenshots still arrive safely and wait in “Needs review” for a person to read. To have them read automatically, add an ANTHROPIC_API_KEY in the hosting settings." })
+    ]));
+
+    var hours = hour12(s.send_start) + " to " + hour12(s.send_end) + ", " + (s.send_weekends ? "every day" : "Monday to Friday") + " (" + s.timezone + ")";
+    list.appendChild(setupItem(true, "Sending hours", [
+      el("p", { text: "Check-ins only go out " + hours + ". Right now that window is " + (s.in_window ? "open." : "closed.") })
+    ]));
+    list.appendChild(setupItem(true, "Smart check-in rhythm", [
+      el("p", { text: "A newly enrolled physician is asked every " + (s.adaptive_steps || [])[0] + " days. Each “no” or unanswered check-in moves them one step along: "
+        + (s.adaptive_steps || []).join(", ") + " days. Any reported trial moves them back to the start, since there may be more." })
+    ]));
+  }
+
+  function hour12(hour) {
+    var suffix = hour >= 12 ? "pm" : "am";
+    var value = hour % 12 === 0 ? 12 : hour % 12;
+    return value + suffix;
+  }
+
+  // ---- enroll form --------------------------------------------------------
+  var addForm = document.getElementById("add-form");
+  var cadence = document.getElementById("f-cadence");
+  cadence.addEventListener("change", function () {
+    document.getElementById("f-days-wrap").hidden = cadence.value !== "fixed";
+  });
+  addForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var errorBox = document.getElementById("add-error");
+    errorBox.hidden = true;
+    var data = {};
+    new FormData(addForm).forEach(function (value, key) { data[key] = value; });
+    data.consent = document.getElementById("f-consent").checked;
+    api("/admin/api/physicians", { method: "POST", body: data })
+      .then(function () {
+        addForm.reset();
+        document.getElementById("f-days-wrap").hidden = true;
+        toast("Physician enrolled.");
+        refresh();
+      })
+      .catch(function (error) {
+        errorBox.textContent = error.message;
+        errorBox.hidden = false;
+      });
+  });
+
+  // ---- message bubbles (shared by the demo phone and the conversation log) ---
+  function bubbleNodes(message, fresh) {
+    var nodes = [];
+    var side = message.direction === "out" ? "them" : "me";
+    var bubble = el("p", { class: "bubble " + side + (fresh ? " is-fresh" : "") });
+    if (message.media_file) {
+      bubble.appendChild(el("img", { src: "/admin/media/" + message.id, alt: "Screenshot sent by the physician" }));
+    }
+    if (message.body) bubble.appendChild(document.createTextNode(message.body));
+    nodes.push(bubble);
+    if (message.status === "failed") {
+      nodes.push(el("p", { class: "bubble-error", text: "Not delivered. " + (message.error || "") }));
+    }
+    return nodes;
+  }
+
+  // ---- live demo ----------------------------------------------------------
+  var thread = document.getElementById("demo-thread");
+  var picker = document.getElementById("demo-physician");
+  var typingNode = null;
+
+  function renderDemoPicker() {
+    var known = state.physicians.map(function (p) { return p.id; });
+    if (known.indexOf(demo.physicianId) === -1) {
+      demo.physicianId = known.length ? known[0] : null;
+      demo.lastId = 0;
+      thread.textContent = "";
+    }
+    picker.textContent = "";
+    if (!state.physicians.length) {
+      picker.appendChild(el("option", { value: "", text: "Enroll a physician first" }));
+    }
+    state.physicians.forEach(function (p) {
+      picker.appendChild(el("option", { value: p.id, text: p.first_name + " " + p.last_name + " · " + p.institution, selected: p.id === demo.physicianId }));
+    });
+    var none = !demo.physicianId;
+    ["demo-checkin", "demo-reset", "demo-text"].forEach(function (id) { document.getElementById(id).disabled = none; });
+    Array.prototype.forEach.call(document.querySelectorAll("#demo-quick button, #demo-composer .send"), function (b) { b.disabled = none; });
+  }
+
+  picker.addEventListener("change", function () {
+    demo.physicianId = Number(picker.value) || null;
+    demo.lastId = 0;
+    thread.textContent = "";
+    pollDemo();
+  });
+
+  function setTyping(on) {
+    if (on && !typingNode) {
+      typingNode = el("div", { class: "typing", "aria-label": "Typing" }, el("i"), el("i"), el("i"));
+      thread.appendChild(typingNode);
+      thread.scrollTop = thread.scrollHeight;
+    } else if (!on && typingNode) {
+      typingNode.remove();
+      typingNode = null;
+    }
+  }
+
+  function pollDemo() {
+    if (!demo.physicianId) return Promise.resolve();
+    var id = demo.physicianId;
+    return api("/admin/api/physicians/" + id + "/messages?channel=sim&after=" + demo.lastId).then(function (data) {
+      if (id !== demo.physicianId) return;
+      var initial = demo.lastId === 0;
+      var gotReply = false;
+      setTyping(false);
+      data.messages.forEach(function (message) {
+        bubbleNodes(message, !initial).forEach(function (node) { thread.appendChild(node); });
+        demo.lastId = Math.max(demo.lastId, message.id);
+        if (message.direction === "out") gotReply = true;
+      });
+      if (gotReply || !data.busy) demo.waiting = false;
+      setTyping(demo.waiting);
+      if (data.messages.length) {
+        thread.scrollTop = thread.scrollHeight;
+        refresh();
+      }
+    }).catch(function () { /* try again on the next tick */ });
+  }
+
+  function startDemoPolling() {
+    stopDemoPolling();
+    pollDemo();
+    demo.timer = setInterval(pollDemo, 900);
+  }
+  function stopDemoPolling() {
+    if (demo.timer) clearInterval(demo.timer);
+    demo.timer = null;
+  }
+
+  document.getElementById("demo-checkin").addEventListener("click", function () {
+    if (!demo.physicianId) return;
+    api("/admin/api/physicians/" + demo.physicianId + "/outreach", { method: "POST", body: { channel: "sim" } })
+      .then(pollDemo)
+      .catch(function (error) { toast(error.message, true); });
+  });
+
+  document.getElementById("demo-reset").addEventListener("click", function () {
+    if (!demo.physicianId) return;
+    api("/admin/api/physicians/" + demo.physicianId + "/sim-reset", { method: "POST", body: {} })
+      .then(function () {
+        thread.textContent = "";
+        typingNode = null;
+        demo.lastId = 0;
+        demo.waiting = false;
+        refresh();
+      })
+      .catch(function (error) { toast(error.message, true); });
+  });
+
+  var presentButton = document.getElementById("demo-present");
+  function setPresenting(on) {
+    document.body.classList.toggle("presenting", on);
+    presentButton.setAttribute("aria-pressed", on ? "true" : "false");
+    presentButton.textContent = on ? "Exit presentation view" : "Presentation view";
+  }
+  presentButton.addEventListener("click", function () {
+    setPresenting(!document.body.classList.contains("presenting"));
+  });
+
+  var imageInput = document.getElementById("demo-image");
+  var imageName = document.getElementById("demo-image-name");
+  imageInput.addEventListener("change", function () {
+    var file = imageInput.files[0];
+    imageName.hidden = !file;
+    imageName.textContent = file ? "Attached: " + file.name : "";
+  });
+
+  function sendDemo(text) {
+    if (!demo.physicianId) return;
+    var form = new FormData();
+    form.append("body", text || "");
+    if (imageInput.files[0]) form.append("image", imageInput.files[0]);
+    if (!text && !imageInput.files[0]) return;
+    api("/admin/api/physicians/" + demo.physicianId + "/simulate", { method: "POST", body: form })
+      .then(function () {
+        document.getElementById("demo-text").value = "";
+        imageInput.value = "";
+        imageName.hidden = true;
+        demo.waiting = true;
+        return pollDemo();
+      })
+      .catch(function (error) { toast(error.message, true); });
+  }
+
+  document.getElementById("demo-composer").addEventListener("submit", function (event) {
+    event.preventDefault();
+    sendDemo(document.getElementById("demo-text").value.trim());
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#demo-quick button"), function (button) {
+    button.addEventListener("click", function () { sendDemo(button.getAttribute("data-reply")); });
+  });
+
+  function renderDemoFeed() {
+    var list = document.getElementById("demo-feed");
+    var visible = state.alerts.filter(function (alert) { return !alert.hidden; });
+    var ids = visible.map(function (alert) { return alert.id; });
+    var before = demo.seenAlertIds;
+    if (before && before.join(",") === ids.join(",")) return;
+    list.textContent = "";
+    visible.forEach(function (alert) {
+      list.appendChild(TU.alertCard(alert, { fresh: before !== null && before.indexOf(alert.id) === -1 }));
+    });
+    document.getElementById("demo-feed-empty").hidden = visible.length !== 0;
+    demo.seenAlertIds = ids;
+  }
+
+  // ---- conversation drawer -----------------------------------------------
+  function openDrawer(p) {
+    drawer.physicianId = p.id;
+    document.getElementById("drawer-title").textContent = p.first_name + " " + p.last_name;
+    document.getElementById("drawer-sub").textContent = "Every message with this physician, real texts and demo-phone messages alike.";
+    var log = document.getElementById("drawer-thread");
+    log.textContent = "";
+    document.getElementById("drawer").hidden = false;
+    api("/admin/api/physicians/" + p.id + "/messages?after=0").then(function (data) {
+      if (!data.messages.length) {
+        log.appendChild(el("p", { class: "bubble-note", text: "No messages yet." }));
+        return;
+      }
+      var lastLabel = "";
+      data.messages.forEach(function (message) {
+        var label = TU.formatWhen(message.created_at) + (message.channel === "sim" ? " · demo phone" : " · text message");
+        if (label !== lastLabel) log.appendChild(el("p", { class: "bubble-note", text: label }));
+        lastLabel = label;
+        bubbleNodes(message, false).forEach(function (node) { log.appendChild(node); });
+      });
+      log.scrollTop = log.scrollHeight;
+    }).catch(function (error) { toast(error.message, true); });
+  }
+  function closeDrawer() { document.getElementById("drawer").hidden = true; drawer.physicianId = null; }
+  Array.prototype.forEach.call(document.querySelectorAll("#drawer [data-close]"), function (node) {
+    node.addEventListener("click", closeDrawer);
+  });
+  document.addEventListener("keydown", function (event) { if (event.key === "Escape") closeDrawer(); });
+
+  // ---- go -----------------------------------------------------------------
+  function followHash() {
+    var wanted = document.getElementById("tab-" + window.location.hash.replace("#", ""));
+    if (wanted && wanted.getAttribute("aria-selected") !== "true") selectTab(wanted);
+  }
+  window.addEventListener("hashchange", followHash);
+  refresh().then(followHash);
+  setInterval(refresh, 5000);
+})();

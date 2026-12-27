@@ -1,0 +1,97 @@
+# Trial Updater
+
+Built for **Hack the Cure** (project due January 2). Working name; change `APP_NAME` to rename it everywhere.
+
+**The problem.** Public registries like ClinicalTrials.gov often lag behind what is really happening at a cancer center, so nobody can be sure which trials are truly open and enrolling. The people who know are the physicians running them.
+
+**What this does.** Trial Updater texts enrolled physicians one question: *"Do you have any new clinical trials open?"* They reply `1` or `2`. On a yes they send the trial's name, NCT number or a screenshot. The app matches it to its ClinicalTrials.gov record, shows the match back to the physician, and once they confirm, posts a public alert:
+
+> **Dr. Pal** wants to let you know that **Study X** is open at **City of Hope**.
+
+## The five steps
+
+| # | Step | Who does it |
+|---|------|-------------|
+| 1 | Physician agrees to take part (verbal or email) | A person, once |
+| 2 | Their mobile number is entered in the admin page | A person, once |
+| 3 | The app texts "any new trials?" on a schedule | Automatic |
+| 4 | The physician replies; the app reads the reply | Automatic |
+| 5 | Reply is matched to ClinicalTrials.gov and published | Automatic |
+
+Check-ins start frequent (every 2 days) because a new physician may have several trials to report. Each "no" or unanswered check-in stretches the gap: 2 → 4 → 7 → 14 → 30 days. Any reported trial resets it.
+
+## What is in here
+
+| Page | Address | For |
+|------|---------|-----|
+| Alert feed | `/` | Everyone. Updates live as alerts arrive. |
+| How it works | `/how-it-works` | Everyone. The five-step diagram. |
+| Admin | `/admin` | The team: enroll physicians, demo phone, alerts, review queue, setup checklist. |
+
+The **Live demo** tab in the admin is a simulated phone. It runs the real conversation against the real ClinicalTrials.gov and really posts alerts, but sends no text to anyone. "Presentation view" hides everything except the phone and the live feed, for screen recording.
+
+## How AI is used
+
+- **Built with Claude** (Claude Code wrote the code from our meeting notes; we directed and tested it).
+- **Optional screenshot reading.** If an `ANTHROPIC_API_KEY` is set, a screenshot a physician texts in is read by Claude to pull out the NCT number or trial name, which is then matched like typed text. Without a key, screenshots wait in the admin "Needs review" list for a person.
+- **Matching is not AI.** Study details always come straight from the ClinicalTrials.gov API. Nothing about a trial is generated or guessed, and nothing is posted until the physician confirms the match.
+
+## Run it on this computer
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+```powershell
+python app.py
+```
+
+Then open http://localhost:5560. The admin password is the `ADMIN_PASSWORD` line in the `.env` file in this folder (copy `.env.example` to `.env` if there isn't one).
+
+Run the tests:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+## Put it online (GitHub + Railway)
+
+1. Create an empty GitHub repository and push this folder to it.
+2. In Railway: **New Project → Deploy from GitHub repo** and pick the repository.
+3. On the service, open **Settings → Networking → Generate Domain** to get the public address.
+4. **Attach a volume** to the service (any mount path, e.g. `/data`). The database lives there, so alerts survive redeploys. Without a volume everything resets on each deploy.
+5. Under **Variables**, add `ADMIN_PASSWORD` (pick a strong one). Optional: `APP_NAME`.
+
+## Turn on real text messages (Twilio)
+
+Texts cost money and US carriers require registration before a number can text people, which can take several days. Until then the site and demo phone work fully.
+
+1. Create a Twilio account, add a payment method, buy an SMS-capable number.
+2. Register it for US messaging (A2P 10DLC for a local number, or toll-free verification for a toll-free number).
+3. In Railway **Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (like `+15551234567`).
+4. In Twilio, open the number and set **A message comes in** to **Webhook, HTTP POST**: `https://YOUR-SITE/webhooks/twilio/sms`. The exact address is shown on the admin **Setup** tab.
+
+Once connected, enrolled physicians get their check-ins automatically on weekdays 9am–5pm Pacific, and the **Text now** button sends one immediately.
+
+## Privacy and safety choices
+
+- Phone numbers are stored privately and never appear on the public site or its data feed.
+- A physician must be marked as having agreed before any message can be sent.
+- Replying STOP ends texts; the app will not message that number again unless they text START.
+- Incoming webhooks are checked against Twilio's signature, so nobody can fake a physician's reply.
+- The admin area needs a password; without `ADMIN_PASSWORD` set it stays locked.
+
+## Code map
+
+| File | What it does |
+|------|--------------|
+| `app.py` | Web pages, admin API, Twilio webhooks |
+| `trialupdater/engine.py` | The text conversation and the check-in schedule |
+| `trialupdater/ctgov.py` | ClinicalTrials.gov lookups and matching |
+| `trialupdater/messaging.py` | Sending texts through Twilio, webhook signature check |
+| `trialupdater/institutions.py` | Cancer centers and how the registry spells them |
+| `trialupdater/vision.py` | Optional screenshot reading |
+| `trialupdater/db.py` | SQLite storage |
+| `trialupdater/worker.py` | Background threads (incoming messages, scheduler) |
+| `templates/`, `static/` | The pages, styles and browser scripts |
+| `tests/test_engine.py` | Conversation tests (run offline) |

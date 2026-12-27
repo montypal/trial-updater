@@ -1,0 +1,7 @@
+# Secrets and local data never go to GitHub
+.env
+data/
+__pycache__/
+*.pyc
+.venv/
+.claude/

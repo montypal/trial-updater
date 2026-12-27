@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}How {{ app_name }} works{% endblock %}
+{% block content %}
+<section class="wrap page-head">
+  <p class="eyebrow">How it works</p>
+  <h1>One text message keeps the trial list honest.</h1>
+  <p class="lede">Public registries like ClinicalTrials.gov often lag behind what is really happening at a cancer center, so it is hard to know which trials are truly open and enrolling. The people who know for certain are the physicians running them. {{ app_name }} asks them directly, by text.</p>
+</section>
+
+<section class="wrap">
+  <ol class="circuit" aria-label="The five steps">
+    <li class="step step-human">
+      <span class="step-num">1</span>
+      <h3>The physician agrees</h3>
+      <p>A quick yes, in person or by email. This is the only step a person has to do.</p>
+      <span class="step-tag">By hand, once</span>
+    </li>
+    <li class="step">
+      <span class="step-num">2</span>
+      <h3>Their mobile number goes in</h3>
+      <p>The number is stored privately. It is never shown on the site.</p>
+      <span class="step-tag">By hand, once</span>
+    </li>
+    <li class="step step-auto">
+      <span class="step-num">3</span>
+      <h3>{{ app_name }} texts them</h3>
+      <p><q>Do you have any new clinical trials open? Reply 1 for yes, 2 for no.</q></p>
+      <span class="step-tag">Automatic</span>
+    </li>
+    <li class="step step-auto">
+      <span class="step-num">4</span>
+      <h3>They reply</h3>
+      <p>A trial name, an NCT number or a screenshot. It takes a few seconds between patients.</p>
+      <span class="step-tag">Automatic</span>
+    </li>
+    <li class="step step-auto">
+      <span class="step-num">5</span>
+      <h3>Matched and posted</h3>
+      <p>The reply is matched to its ClinicalTrials.gov record, the physician confirms, and the alert goes live.</p>
+      <span class="step-tag">Automatic</span>
+    </li>
+  </ol>
+  <p class="circuit-loop"><span aria-hidden="true">↺</span> Steps 3 to 5 repeat on their own. After the first two steps, nobody has to lift a finger.</p>
+</section>
+
+<section class="wrap two-col">
+  <div class="phone phone-static" aria-label="Example conversation">
+    <div class="phone-screen">
+      <div class="phone-top"><span class="phone-avatar">TU</span><span class="phone-contact">{{ app_name }}<small>Text message</small></span></div>
+      <div class="thread">
+        <p class="bubble them">Hi Dr. Rivera, {{ app_name }} checking in. Any new clinical trials open at your center? Reply 1 for YES or 2 for NO.</p>
+        <p class="bubble me">1</p>
+        <p class="bubble them">Great! Reply with the trial's name or NCT number, or send a screenshot of it.</p>
+        <p class="bubble me">The EXAMPLE-1 study</p>
+        <p class="bubble them">I found NCT######## - EXAMPLE-1 - Example Study Title [Phase 2]. Is that the one? Reply 1 for YES or 2 for NO.</p>
+        <p class="bubble me">1</p>
+        <p class="bubble them">Posted, thank you! Any other new trials? Reply 1 for YES or 2 for NO.</p>
+        <p class="bubble me">2</p>
+      </div>
+    </div>
+    <p class="phone-caption">An example with made-up names, to show the shape of a check-in.</p>
+  </div>
+
+  <div class="explain">
+    <h2>Built around a busy clinic day</h2>
+    <dl class="explain-list">
+      <div>
+        <dt>Text first</dt>
+        <dd>A text gets read and answered in seconds. No app to install, no password, no form.</dd>
+      </div>
+      <div>
+        <dt>Nothing posts without a yes</dt>
+        <dd>Every reply is matched to a real ClinicalTrials.gov record and shown back to the physician. It only goes live once they confirm it is the right study.</dd>
+      </div>
+      <div>
+        <dt>Often at first, then rarely</dt>
+        <dd>A newly enrolled physician may have several trials to share, so check-ins start a couple of days apart. Each <q>no</q> stretches the gap, up to once a month. A <q>yes</q> brings it back, because there may be more.</dd>
+      </div>
+      <div>
+        <dt>Shows where the registry is behind</dt>
+        <dd>Each alert notes what ClinicalTrials.gov currently says about the study and whether that center is listed as a site there yet.</dd>
+      </div>
+      <div>
+        <dt>Easy to leave</dt>
+        <dd>Replying STOP ends the texts immediately.</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+{% endblock %}
