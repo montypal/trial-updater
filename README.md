@@ -1,12 +1,37 @@
 # Trial Updater
 
-Built for **Hack the Cure** (project due January 2). Working name; change `APP_NAME` to rename it everywhere.
+Built for **HackTheCure 2026** (December 27, 2026 – January 3, 2027). Working name; change `APP_NAME` to rename it everywhere.
+
+Live site: https://web-production-4496014e.up.railway.app
 
 **The problem.** Public registries like ClinicalTrials.gov often lag behind what is really happening at a cancer center, so nobody can be sure which trials are truly open and enrolling. The people who know are the physicians running them.
 
 **What this does.** Trial Updater texts enrolled physicians one question: *"Do you have any new clinical trials open?"* They reply `1` or `2`. On a yes they send the trial's name, NCT number or a screenshot. The app matches it to its ClinicalTrials.gov record, shows the match back to the physician, and once they confirm, posts a public alert:
 
-> **Dr. Pal** wants to let you know that **Study X** is open at **City of Hope**.
+> **Dr. Rivera** wants to let you know that **Study X** is open at **her cancer center**.
+
+## HackTheCure 2026
+
+- **Started during the event.** Hacking opened on December 27, 2026, and the first commit in this repository is from that day. Everything here was written this week; no code was carried over from an earlier project.
+- **Open-source libraries we use:** [Flask](https://flask.palletsprojects.com/) (web pages), [Waitress](https://docs.pylonsproject.org/projects/waitress/) (web server), [Requests](https://requests.readthedocs.io/) (calls to outside services), [tzdata](https://pypi.org/project/tzdata/) (time zones) and, only for the optional screenshot feature, the [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python). Fonts come from Google Fonts. There is no other third-party code.
+- **Outside services:** the public [ClinicalTrials.gov API](https://clinicaltrials.gov/data-api/api) for study records, Twilio for text messages, Railway for hosting.
+- **AI use** is described in [How AI is used](#how-ai-is-used) below.
+
+## What works today
+
+Checked on December 27, 2026.
+
+| Part | Status |
+|------|--------|
+| Public alert feed and "How it works" page | Working, live on the site above |
+| Admin: enroll a physician (with consent), manage alerts, review queue | Working |
+| The whole text conversation, on the simulated phone | Working, against the real ClinicalTrials.gov |
+| Matching a reply to its ClinicalTrials.gov record, including the site check | Working |
+| Check-in schedule that slows down after each "no" | Working (covered by tests) |
+| Real text messages through Twilio | Built, not switched on. Sending and receiving are tested with signed test requests, but no real text has been sent yet: the phone number needs a Twilio account and US carrier registration. |
+| Automatic screenshot reading | Built, not yet tried with a real key. Until it is, screenshots wait for a person in the admin "Needs review" list. |
+
+No physicians, trials or alerts are made up for show. The site starts empty and only shows what a physician actually confirms.
 
 ## The five steps
 
