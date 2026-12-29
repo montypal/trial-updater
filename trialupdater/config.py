@@ -78,6 +78,11 @@ TWILIO_MESSAGING_SERVICE_SID = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", ""
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 VISION_MODEL = os.environ.get("VISION_MODEL", "claude-opus-5-6")
 
+# Optional starting list: trials that centers list as open, as collected by TrialTree
+# (a separate project). Only the NCT number and the center are taken from it.
+TRIALTREE_URL = os.environ.get(
+    "TRIALTREE_URL", "https://trialtreetest-production.up.railway.app/api/tree")
+
 # When check-in texts may go out.
 TIMEZONE = os.environ.get("TIMEZONE", "America/Los_Angeles")
 SEND_START_HOUR = int(os.environ.get("SEND_START_HOUR", "9"))

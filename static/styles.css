@@ -136,6 +136,10 @@ input:hover, select:hover { border-color: #9aa5b8; }
 .alert-when { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .alert-caret { width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
 .is-open .alert-caret { transform: rotate(225deg) translate(-2px, -2px); }
+.feed-divider { padding: 10px 18px; font-size: .85rem; color: var(--muted); background: var(--canvas); border-top: 1px solid var(--line); }
+.feed-divider:first-child { border-top: 0; }
+.feed-divider strong { color: var(--ink-soft); margin-right: 8px; }
+.is-listed .alert-from { color: var(--muted); }
 .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--amber-soft); color: var(--amber); margin-right: 8px; vertical-align: 1px; }
 
 .alert-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s ease; }

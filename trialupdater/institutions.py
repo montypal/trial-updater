@@ -12,13 +12,14 @@ KNOWN = {
     "City of Hope": ["city of hope"],
     "UC San Diego": [
         "uc san diego", "ucsd", "university of california san diego", "moores cancer center",
+        "uc san diego health",
     ],
     "UCLA": [
         "ucla", "university of california los angeles", "jonsson comprehensive cancer center",
     ],
     "USC": [
         "usc", "university of southern california", "norris comprehensive cancer center",
-        "keck medicine", "keck medical center", "keck school of medicine",
+        "keck medicine", "keck medical center", "keck school of medicine", "usc norris",
     ],
     "UC Irvine": [
         "uc irvine", "uci", "university of california irvine", "chao family comprehensive cancer center",

@@ -132,6 +132,15 @@ def get_study(nct_id, institution=""):
     return candidate if candidate["nct_id"] else None
 
 
+def get_study_at(nct_id, centers):
+    """One registry lookup, checked against several centers: {center: candidate}, or None."""
+    data = _get(f"{API}/{nct_id}", {"fields": FIELDS})
+    if not data or "protocolSection" not in data:
+        return None
+    found = {center: _to_candidate(data, center) for center in centers}
+    return found if all(c["nct_id"] for c in found.values()) else None
+
+
 def _search(params, institution):
     params = dict(params)
     params.update({"pageSize": 5, "fields": FIELDS})

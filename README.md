@@ -16,6 +16,7 @@ Live site: https://web-production-4496014e.up.railway.app
 - **Started during the event.** Hacking opened on December 27, 2026, and the first commit in this repository is from that day. Everything here was written this week; no code was carried over from an earlier project.
 - **Open-source libraries we use:** [Flask](https://flask.palletsprojects.com/) (web pages), [Waitress](https://docs.pylonsproject.org/projects/waitress/) (web server), [Requests](https://requests.readthedocs.io/) (calls to outside services), [tzdata](https://pypi.org/project/tzdata/) (time zones) and, only for the optional screenshot feature, the [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python). Fonts come from Google Fonts. There is no other third-party code.
 - **Outside services:** the public [ClinicalTrials.gov API](https://clinicaltrials.gov/data-api/api) for study records, Twilio for text messages, Railway for hosting.
+- **Data from an earlier project (not code).** The team's adviser built TrialTree before this event. An optional button in the admin reads TrialTree's public list of trials that four cancer centers list as open, and keeps only each trial's NCT number and center. No TrialTree code is used, and every detail shown is looked up fresh on ClinicalTrials.gov. See [The starting list](#the-starting-list).
 - **AI use** is described in [How AI is used](#how-ai-is-used) below.
 
 ## What works today
@@ -30,10 +31,11 @@ Checked on December 28, 2026.
 | The whole text conversation, on the simulated phone | Working, against the real ClinicalTrials.gov |
 | Matching a reply to its ClinicalTrials.gov record, including the site check | Working |
 | Check-in schedule that slows down after each "no" | Working (covered by tests) |
+| Starting list of trials from center lists (via TrialTree) | Working. Optional, labelled separately, removable in one click. |
 | Real text messages through Twilio | Built, not switched on. Sending and receiving are tested with signed test requests, but no real text has been sent yet: the phone number needs a Twilio account and US carrier registration. |
 | Automatic screenshot reading | Built, not yet tried with a real key. Until it is, screenshots wait for a person in the admin "Needs review" list. |
 
-No physicians, trials or alerts are made up for show. The alert list starts empty and only shows what a physician actually confirms. The one exception is the example conversation on "How it works": it is labelled as an example, uses placeholder names ("Dr. Rivera", "EXAMPLE-1"), sends nothing to the server and never appears in the alert list.
+No physicians, trials or alerts are made up for show. An alert under a physician's name only appears when that physician confirms it. Entries from the starting list are real registered trials, shown under their own heading and never under a physician's name. The one made-up thing is the example conversation on "How it works": it is labelled as an example, uses placeholder names ("Dr. Rivera", "EXAMPLE-1"), sends nothing to the server and never appears in the alert list.
 
 ## The five steps
 
@@ -46,6 +48,16 @@ No physicians, trials or alerts are made up for show. The alert list starts empt
 | 5 | Reply is matched to ClinicalTrials.gov and published | Automatic |
 
 Check-ins start frequent (every 2 days) because a new physician may have several trials to report. Each "no" or unanswered check-in stretches the gap: 2 → 4 → 7 → 14 → 30 days. Any reported trial resets it.
+
+## The starting list
+
+A brand-new alert list is empty until physicians start texting. To show what a filled list looks like, the admin **Setup** tab has an optional **Import from TrialTree** button.
+
+- It reads TrialTree's public list and keeps two things per entry: the NCT number and the center.
+- Every study is then looked up on ClinicalTrials.gov, exactly as a physician's reply is. Entries without an NCT number are left out. So are studies the registry says have ended.
+- On the site these sit under **From center trial lists**, with the center in place of a physician's name and the note "No physician has confirmed it by text yet."
+- When a physician confirms the same study at the same center by text, their alert replaces the list entry.
+- **Remove all list entries** on the same tab takes them back out. Alerts from physicians are not touched.
 
 ## What is in here
 
@@ -117,8 +129,10 @@ Once connected, enrolled physicians get their check-ins automatically on weekday
 | `trialupdater/ctgov.py` | ClinicalTrials.gov lookups and matching |
 | `trialupdater/messaging.py` | Sending texts through Twilio, webhook signature check |
 | `trialupdater/institutions.py` | Cancer centers and how the registry spells them |
+| `trialupdater/centerlists.py` | The optional starting list read from TrialTree |
 | `trialupdater/vision.py` | Optional screenshot reading |
 | `trialupdater/db.py` | SQLite storage |
 | `trialupdater/worker.py` | Background threads (incoming messages, scheduler) |
 | `templates/`, `static/` | The pages, styles and browser scripts |
 | `tests/test_engine.py` | Conversation tests (run offline) |
+| `tests/test_centerlists.py` | Starting-list tests (run offline) |

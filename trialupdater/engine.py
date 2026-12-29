@@ -254,6 +254,9 @@ def post_alert(physician, candidate, source, channel):
              candidate.get("site_status"), physician["institution"], physician["display_name"],
              source, channel, db.now_iso()),
         )
+        # A physician's word replaces the same study's entry from that center's list.
+        db.execute("DELETE FROM alerts WHERE physician_id IS NULL AND nct_id = ? "
+                   "AND institution = ?", (candidate["nct_id"], physician["institution"]))
         return alert_id, True
     except sqlite3.IntegrityError:
         existing = db.one(

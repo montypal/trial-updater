@@ -88,7 +88,9 @@
     options = options || {};
     var conditions = (alert.conditions || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean);
     var hasPhase = alert.phase && alert.phase !== "Not applicable";
-    var unread = options.example || isRecent(alert.created_at, 72);
+    // An entry from a center's trial list has no physician behind it, and must never look as if it had.
+    var listed = alert.source === "center_list";
+    var unread = !listed && (options.example || isRecent(alert.created_at, 72));
     var bodyId = "alert-body-" + (options.example ? "example" : alert.id);
 
     // A long title is cut short in the row so "is open at ..." still fits; the full title shows when opened.
@@ -98,14 +100,14 @@
     var subject = el("span", { class: "alert-subject" },
       options.example ? el("span", { class: "tag", text: "Example" }) : null,
       el("strong", { text: rowName }),
-      " is open at " + alert.institution,
+      listed ? " is on its open-trial list" : " is open at " + alert.institution,
       snippet ? el("span", { class: "alert-snippet", text: " · " + snippet }) : null);
 
     var row = el("button", {
       class: "alert-row", type: "button", "aria-expanded": options.open ? "true" : "false", "aria-controls": bodyId
     },
       el("span", { class: "alert-dot", "aria-hidden": "true" }),
-      el("span", { class: "alert-from", text: alert.physician_display }),
+      el("span", { class: "alert-from", text: listed ? alert.institution : alert.physician_display }),
       subject,
       el("time", { class: "alert-when", datetime: alert.created_at, title: formatWhen(alert.created_at), text: formatShort(alert.created_at) }),
       el("span", { class: "alert-caret", "aria-hidden": "true" }));
@@ -122,9 +124,9 @@
 
     var detail = el("div", { class: "alert-detail" },
       el("p", { class: "alert-headline" },
-        alert.physician_display + " wants to let you know that ",
+        listed ? null : alert.physician_display + " wants to let you know that ",
         el("strong", { text: studyName(alert) }),
-        " is open at ",
+        listed ? " is listed as open at " : " is open at ",
         el("strong", { text: alert.institution }),
         "."),
       alert.acronym ? el("p", { class: "alert-title", text: alert.title }) : null,
@@ -132,11 +134,14 @@
       registryLine(alert),
       el("p", {
         class: "alert-meta",
-        text: "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " on " + formatWhen(alert.created_at)
+        text: listed
+          ? "From TrialTree's list of trials open at this center, added " + formatWhen(alert.created_at) +
+            ". No physician has confirmed it by text yet."
+          : "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " on " + formatWhen(alert.created_at)
       }));
 
     var item = el("li", {
-      class: "alert-card" + (unread ? " is-unread" : "") + (options.open ? " is-open" : "") + (options.fresh ? " is-new" : ""),
+      class: "alert-card" + (listed ? " is-listed" : "") + (unread ? " is-unread" : "") + (options.open ? " is-open" : "") + (options.fresh ? " is-new" : ""),
       "data-id": alert.id
     }, row, el("div", { class: "alert-body", id: bodyId }, el("div", { class: "alert-body-inner" }, detail)));
 

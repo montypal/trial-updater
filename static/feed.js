@@ -28,7 +28,15 @@
   function render(freshIds) {
     list.textContent = "";
     var shown = alerts.filter(matches);
+    var dividerDone = false;
     shown.forEach(function (alert) {
+      if (alert.source === "center_list" && !dividerDone) {
+        // Everything below this line came from a list, not from a physician's text.
+        dividerDone = true;
+        list.appendChild(TU.el("li", { class: "feed-divider" },
+          TU.el("strong", { text: "From center trial lists" }),
+          " Collected by TrialTree. Not yet confirmed by a physician's text."));
+      }
       list.appendChild(TU.alertCard(alert, {
         fresh: freshIds && freshIds.indexOf(alert.id) !== -1,
         open: !!openIds[alert.id],
@@ -38,16 +46,21 @@
     empty.hidden = alerts.length !== 0;
     nomatch.hidden = !(alerts.length !== 0 && shown.length === 0);
 
-    var centers = {}, physicians = {};
+    var centers = {}, physicians = {}, confirmed = 0, listed = 0;
     alerts.forEach(function (alert) {
       centers[alert.institution] = true;
+      if (alert.source === "center_list") { listed += 1; return; }
+      confirmed += 1;
       physicians[alert.physician_display + "|" + alert.institution] = true;
     });
     if (!alerts.length) summary.textContent = "";
-    else if (shown.length !== alerts.length) summary.textContent = "Showing " + shown.length + " of " + plural(alerts.length, "alert");
-    else {
-      summary.textContent = plural(alerts.length, "alert") + " from " + plural(Object.keys(physicians).length, "physician") +
+    else if (shown.length !== alerts.length) summary.textContent = "Showing " + shown.length + " of " + alerts.length;
+    else if (!listed) {
+      summary.textContent = plural(confirmed, "alert") + " from " + plural(Object.keys(physicians).length, "physician") +
         " at " + plural(Object.keys(centers).length, "center");
+    } else {
+      summary.textContent = (confirmed ? confirmed + " confirmed by text · " : "") + listed + " from center lists · " +
+        plural(Object.keys(centers).length, "center") + (confirmed ? "" : " · none confirmed by text yet");
     }
 
     Object.keys(centers).sort().forEach(function (name) {

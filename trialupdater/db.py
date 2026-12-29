@@ -50,7 +50,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_sid ON messages(provider_sid);
 
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    physician_id INTEGER NOT NULL REFERENCES physicians(id) ON DELETE CASCADE,
+    physician_id INTEGER REFERENCES physicians(id) ON DELETE CASCADE,   -- NULL: from a center list
     nct_id TEXT NOT NULL,
     title TEXT NOT NULL,
     acronym TEXT,
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     site_status TEXT,
     institution TEXT NOT NULL,
     physician_display TEXT NOT NULL,
-    source TEXT NOT NULL,             -- 'text', 'screenshot', 'review'
+    source TEXT NOT NULL,             -- 'text', 'screenshot', 'review', or 'center_list'
     channel TEXT NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -118,10 +118,38 @@ def _cursor(write=False):
         conn.close()
 
 
+ALERT_COLUMNS = (
+    "id, physician_id, nct_id, title, acronym, phase, conditions, sponsor, ctgov_status, "
+    "site_listed, site_status, institution, physician_display, source, channel, hidden, created_at"
+)
+
+
+def _migrate(conn):
+    """Bring an older database file up to the current layout."""
+    columns = {row["name"]: row for row in conn.execute("PRAGMA table_info(alerts)")}
+    if columns["physician_id"]["notnull"]:
+        # Alerts used to need a physician. Entries from a center's own trial list have none,
+        # and SQLite can only drop that rule by rebuilding the table.
+        table = SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS alerts ("):]
+        table = table[:table.index(");") + 2]
+        conn.executescript(
+            "BEGIN;"
+            "ALTER TABLE alerts RENAME TO alerts_old;"
+            + table +
+            f"INSERT INTO alerts ({ALERT_COLUMNS}) SELECT {ALERT_COLUMNS} FROM alerts_old;"
+            "DROP TABLE alerts_old;"
+            "COMMIT;"
+        )
+    # One center-list entry per study per center.
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_center_list "
+                 "ON alerts(nct_id, institution) WHERE physician_id IS NULL")
+
+
 def init():
     with _cursor(write=True) as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        _migrate(conn)
 
 
 def query(sql, args=()):
@@ -214,11 +242,15 @@ PUBLIC_ALERT_COLUMNS = (
 )
 
 
-def list_public_alerts(after_id=0, limit=200):
-    """What the public feed shows. Never includes phone numbers or message text."""
+def list_public_alerts(after_id=0, limit=1000):
+    """What the public feed shows. Never includes phone numbers or message text.
+
+    Alerts a physician confirmed come first, newest first; entries taken from a
+    center's trial list follow.
+    """
     return query(
         f"SELECT {PUBLIC_ALERT_COLUMNS} FROM alerts WHERE hidden = 0 AND id > ? "
-        "ORDER BY id DESC LIMIT ?",
+        "ORDER BY (physician_id IS NULL), id DESC LIMIT ?",
         (after_id, limit),
     )
 

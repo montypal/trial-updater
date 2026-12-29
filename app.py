@@ -10,7 +10,7 @@ from flask import (Flask, Response, abort, jsonify, redirect, render_template, r
                    session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from trialupdater import config, db, engine, institutions, messaging, worker
+from trialupdater import centerlists, config, db, engine, institutions, messaging, worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("trialupdater")
@@ -198,6 +198,7 @@ def create_app():
             "alerts": db.list_all_alerts(),
             "reviews": reviews,
             "failed": failed,
+            "center_list": centerlists.status(),
             "setup": {
                 "twilio": config.twilio_configured(),
                 "vision": config.vision_configured(),
@@ -338,6 +339,21 @@ def create_app():
         nct_id = (request.get_json(silent=True) or {}).get("nct_id")
         ok, detail = engine.resolve_review(review_id, nct_id)
         return jsonify({"ok": ok, "detail": detail}), (200 if ok else 400)
+
+    @app.post("/admin/api/center-list")
+    @admin_required
+    def center_list():
+        """Bring in, or take back out, the trials centers list as open (via TrialTree)."""
+        action = (request.get_json(silent=True) or {}).get("action")
+        if action == "import":
+            if not centerlists.start():
+                return jsonify({"error": "An import is already running."}), 400
+            return jsonify({"ok": True})
+        if action == "remove":
+            if centerlists.status()["running"]:
+                return jsonify({"error": "Wait for the import to finish first."}), 400
+            return jsonify({"ok": True, "removed": centerlists.remove_all()})
+        return jsonify({"error": "Unknown action."}), 400
 
     @app.get("/admin/media/<int:message_id>")
     @admin_required

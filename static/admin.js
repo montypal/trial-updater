@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var el = TU.el;
-  var state = { physicians: [], alerts: [], reviews: [], failed: [], setup: {} };
+  var state = { physicians: [], alerts: [], reviews: [], failed: [], setup: {}, center_list: {} };
   var demo = { physicianId: null, lastId: 0, waiting: false, timer: null, seenAlertIds: null };
   var drawer = { physicianId: null };
   var lastSnapshot = "";
@@ -196,7 +196,8 @@
         el("div", { class: "row-main" },
           el("div", { class: "row-title", text: TU.studyName(alert) + " · " + alert.nct_id }),
           el("div", { class: "row-sub", text: alert.physician_display + " · " + alert.institution + " · " + TU.formatWhen(alert.created_at)
-            + (alert.channel === "sim" ? " · from the demo phone" : " · by text") + (alert.hidden ? " · hidden from the site" : "") })),
+            + (alert.source === "center_list" ? " · from a center list, no physician" : alert.channel === "sim" ? " · from the demo phone" : " · by text")
+            + (alert.hidden ? " · hidden from the site" : "") })),
         el("div", { class: "row-actions" },
           el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.hidden ? "Show on site" : "Hide", onclick: act(alert.hidden ? "show" : "hide") }),
           el("button", { class: "btn btn-danger btn-small", type: "button", text: "Delete", onclick: act("delete", "Delete this alert for good?") }))));
@@ -276,6 +277,8 @@
       el("p", { text: "Off. Screenshots still arrive safely and wait in “Needs review” for a person to read. To have them read automatically, add an ANTHROPIC_API_KEY in the hosting settings." })
     ]));
 
+    list.appendChild(centerListItem());
+
     var hours = hour12(s.send_start) + " to " + hour12(s.send_end) + ", " + (s.send_weekends ? "every day" : "Monday to Friday") + " (" + s.timezone + ")";
     list.appendChild(setupItem(true, "Sending hours", [
       el("p", { text: "Check-ins only go out " + hours + ". Right now that window is " + (s.in_window ? "open." : "closed.") })
@@ -284,6 +287,39 @@
       el("p", { text: "A newly enrolled physician is asked every " + (s.adaptive_steps || [])[0] + " days. Each “no” or unanswered check-in moves them one step along: "
         + (s.adaptive_steps || []).join(", ") + " days. Any reported trial moves them back to the start, since there may be more." })
     ]));
+  }
+
+  /* The optional starting list: trials that centers list as open, read from TrialTree. */
+  function centerListItem() {
+    var c = state.center_list || {};
+    function send(action, done) {
+      api("/admin/api/center-list", { method: "POST", body: { action: action } })
+        .then(function (data) { toast(done(data)); refresh(); })
+        .catch(function (error) { toast(error.message, true); });
+    }
+    var body = [el("p", { text: "Optional. Adds the trials that centers list as open, as collected by TrialTree, so the site is not empty before physicians start texting. " +
+      "Only the NCT number and the center are taken; every other detail is looked up on ClinicalTrials.gov. " +
+      "They show under “From center trial lists” and never under a physician's name. A physician's text about the same study replaces the list entry." })];
+    if (c.running) {
+      body.push(el("p", null, el("strong", { text: "Importing: " + c.done + " of " + c.total + " studies checked on ClinicalTrials.gov." })));
+    } else {
+      if (c.error) body.push(el("p", { class: "notice notice-error", text: "The last import stopped: " + c.error }));
+      if (c.finished_at && !c.error) {
+        body.push(el("p", { text: "Last import: " + c.added + " added, " + c.already + " already here, " + c.no_nct +
+          " left out for having no NCT number, " + c.ended +
+          " left out because ClinicalTrials.gov says the study has ended, " + c.not_in_registry + " not found on ClinicalTrials.gov." }));
+      }
+      body.push(el("p", { text: c.count ? c.count + " list entries are on the site now." : "No list entries are on the site." }));
+      body.push(el("div", { class: "btn-row" },
+        el("button", { class: "btn btn-primary btn-small", type: "button", text: c.count ? "Check for new ones" : "Import from TrialTree", onclick: function () {
+          send("import", function () { return "Import started. It takes about a minute."; });
+        } }),
+        c.count ? el("button", { class: "btn btn-danger btn-small", type: "button", text: "Remove all list entries", onclick: function () {
+          if (!window.confirm("Remove all " + c.count + " list entries from the site? Alerts from physicians are not touched.")) return;
+          send("remove", function (data) { return "Removed " + data.removed + "."; });
+        } }) : null));
+    }
+    return setupItem(c.count > 0, "Starting list from TrialTree", body);
   }
 
   function hour12(hour) {
@@ -473,7 +509,8 @@
 
   function renderDemoFeed() {
     var list = document.getElementById("demo-feed");
-    var visible = state.alerts.filter(function (alert) { return !alert.hidden; });
+    // Only alerts a physician confirmed: these sit at the top of the public list.
+    var visible = state.alerts.filter(function (alert) { return !alert.hidden && alert.source !== "center_list"; });
     var ids = visible.map(function (alert) { return alert.id; });
     var before = demo.seenAlertIds;
     if (before && before.join(",") === ids.join(",")) return;
