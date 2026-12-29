@@ -12,6 +12,7 @@ Live site: https://web-production-4496014e.up.railway.app
 
 ## HackTheCure 2026
 
+- **Track: Healthcare Access & Equity.** A trial can only help a patient who finds out it is open. The alert feed is public and free, so a patient or a community doctor far from a large cancer center sees the same up-to-date list as the people working inside it.
 - **Started during the event.** Hacking opened on December 27, 2026, and the first commit in this repository is from that day. Everything here was written this week; no code was carried over from an earlier project.
 - **Open-source libraries we use:** [Flask](https://flask.palletsprojects.com/) (web pages), [Waitress](https://docs.pylonsproject.org/projects/waitress/) (web server), [Requests](https://requests.readthedocs.io/) (calls to outside services), [tzdata](https://pypi.org/project/tzdata/) (time zones) and, only for the optional screenshot feature, the [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python). Fonts come from Google Fonts. There is no other third-party code.
 - **Outside services:** the public [ClinicalTrials.gov API](https://clinicaltrials.gov/data-api/api) for study records, Twilio for text messages, Railway for hosting.
