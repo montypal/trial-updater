@@ -1,4 +1,4 @@
-/* Public alert feed: loads alerts, then checks every few seconds for new ones. */
+/* Public alert inbox: loads alerts, then checks every few seconds for new ones. */
 (function () {
   "use strict";
   var list = document.getElementById("feed");
@@ -6,9 +6,15 @@
   var nomatch = document.getElementById("feed-nomatch");
   var search = document.getElementById("feed-search");
   var center = document.getElementById("feed-center");
+  var summary = document.getElementById("feed-summary");
+  var checked = document.getElementById("feed-checked");
+  var liveDot = document.getElementById("feed-live-dot");
   var alerts = [];
+  var openIds = {};          // rows the reader opened stay open when the list refreshes
   var newestId = 0;
   var firstLoad = true;
+
+  function plural(count, word) { return count + " " + word + (count === 1 ? "" : "s"); }
 
   function matches(alert) {
     if (center.value && alert.institution !== center.value) return false;
@@ -23,7 +29,11 @@
     list.textContent = "";
     var shown = alerts.filter(matches);
     shown.forEach(function (alert) {
-      list.appendChild(TU.alertCard(alert, { fresh: freshIds && freshIds.indexOf(alert.id) !== -1 }));
+      list.appendChild(TU.alertCard(alert, {
+        fresh: freshIds && freshIds.indexOf(alert.id) !== -1,
+        open: !!openIds[alert.id],
+        onToggle: function (id, open) { if (open) openIds[id] = true; else delete openIds[id]; }
+      }));
     });
     empty.hidden = alerts.length !== 0;
     nomatch.hidden = !(alerts.length !== 0 && shown.length === 0);
@@ -33,9 +43,12 @@
       centers[alert.institution] = true;
       physicians[alert.physician_display + "|" + alert.institution] = true;
     });
-    document.getElementById("stat-alerts").textContent = alerts.length;
-    document.getElementById("stat-centers").textContent = Object.keys(centers).length;
-    document.getElementById("stat-physicians").textContent = Object.keys(physicians).length;
+    if (!alerts.length) summary.textContent = "";
+    else if (shown.length !== alerts.length) summary.textContent = "Showing " + shown.length + " of " + plural(alerts.length, "alert");
+    else {
+      summary.textContent = plural(alerts.length, "alert") + " from " + plural(Object.keys(physicians).length, "physician") +
+        " at " + plural(Object.keys(centers).length, "center");
+    }
 
     Object.keys(centers).sort().forEach(function (name) {
       var exists = Array.prototype.some.call(center.options, function (o) { return o.value === name; });
@@ -57,12 +70,32 @@
         incoming.forEach(function (a) { if (a.id > newestId) newestId = a.id; });
         if (changed) render(fresh);
         firstLoad = false;
+        checked.textContent = "Live. Last checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        liveDot.classList.remove("is-off");
       })
-      .catch(function () { /* offline for a moment: keep what is on screen */ });
+      .catch(function () {
+        // Offline for a moment: keep what is on screen and say so.
+        checked.textContent = "Can't reach the server. Trying again.";
+        liveDot.classList.add("is-off");
+      });
   }
 
   search.addEventListener("input", function () { render(); });
   center.addEventListener("change", function () { render(); });
+  document.getElementById("feed-form").addEventListener("submit", function (event) { event.preventDefault(); });
+
+  // "/" jumps to the search box, Escape clears it.
+  document.addEventListener("keydown", function (event) {
+    var typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName);
+    if (event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      search.focus();
+    } else if (event.key === "Escape" && event.target === search && search.value) {
+      search.value = "";
+      render();
+    }
+  });
+
   load();
   setInterval(load, 4000);
 })();

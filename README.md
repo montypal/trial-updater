@@ -20,11 +20,12 @@ Live site: https://web-production-4496014e.up.railway.app
 
 ## What works today
 
-Checked on December 27, 2026.
+Checked on December 28, 2026.
 
 | Part | Status |
 |------|--------|
-| Public alert feed and "How it works" page | Working, live on the site above |
+| Public alert list (search, filter by center, open a row for details) and "How it works" page | Working |
+| Example conversation anyone can play on "How it works" | Working. It runs in the browser only, with made-up names. |
 | Admin: enroll a physician (with consent), manage alerts, review queue | Working |
 | The whole text conversation, on the simulated phone | Working, against the real ClinicalTrials.gov |
 | Matching a reply to its ClinicalTrials.gov record, including the site check | Working |
@@ -32,7 +33,7 @@ Checked on December 27, 2026.
 | Real text messages through Twilio | Built, not switched on. Sending and receiving are tested with signed test requests, but no real text has been sent yet: the phone number needs a Twilio account and US carrier registration. |
 | Automatic screenshot reading | Built, not yet tried with a real key. Until it is, screenshots wait for a person in the admin "Needs review" list. |
 
-No physicians, trials or alerts are made up for show. The site starts empty and only shows what a physician actually confirms.
+No physicians, trials or alerts are made up for show. The alert list starts empty and only shows what a physician actually confirms. The one exception is the example conversation on "How it works": it is labelled as an example, uses placeholder names ("Dr. Rivera", "EXAMPLE-1"), sends nothing to the server and never appears in the alert list.
 
 ## The five steps
 
@@ -50,8 +51,8 @@ Check-ins start frequent (every 2 days) because a new physician may have several
 
 | Page | Address | For |
 |------|---------|-----|
-| Alert feed | `/` | Everyone. Updates live as alerts arrive. |
-| How it works | `/how-it-works` | Everyone. The five-step diagram. |
+| Alert list | `/` | Everyone. Laid out like an inbox: one row per alert, click a row to open it. Updates live as alerts arrive. Press `/` to search. |
+| How it works | `/how-it-works` | Everyone. The five steps, and an example phone conversation you can play that shows how check-ins slow down after each "no". |
 | Admin | `/admin` | The team: enroll physicians, demo phone, alerts, review queue, setup checklist. |
 
 The **Live demo** tab in the admin is a simulated phone. It runs the real conversation against the real ClinicalTrials.gov and really posts alerts, but sends no text to anyone. "Presentation view" hides everything except the phone and the live feed, for screen recording.

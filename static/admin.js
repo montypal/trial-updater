@@ -478,8 +478,10 @@
     var before = demo.seenAlertIds;
     if (before && before.join(",") === ids.join(",")) return;
     list.textContent = "";
-    visible.forEach(function (alert) {
-      list.appendChild(TU.alertCard(alert, { fresh: before !== null && before.indexOf(alert.id) === -1 }));
+    visible.forEach(function (alert, index) {
+      // The newest alert shows opened up, so the full sentence is on screen for a recording.
+      var fresh = before !== null && before.indexOf(alert.id) === -1;
+      list.appendChild(TU.alertCard(alert, { fresh: fresh, open: fresh || index === 0 }));
     });
     document.getElementById("demo-feed-empty").hidden = visible.length !== 0;
     demo.seenAlertIds = ids;

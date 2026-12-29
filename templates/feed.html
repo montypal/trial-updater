@@ -1,42 +1,46 @@
 {% extends "base.html" %}
 {% block title %}{{ app_name }} · Newly opened clinical trials{% endblock %}
 {% block content %}
-<section class="hero">
-  <div class="wrap hero-grid">
-    <div>
-      <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Straight from the physicians running the trials</p>
-      <h1>Know the day a trial opens, <em>not months later.</em></h1>
-      <p class="lede">{{ app_name }} texts oncologists one question: <q>Do you have a new trial?</q> Each answer is matched to its ClinicalTrials.gov record and posted here as an alert.</p>
-      <p class="hero-links"><a class="text-link" href="{{ url_for('how') }}">See how it works</a></p>
+<section class="sky" data-snow>
+  <div class="wrap sky-inner">
+    <div class="sky-top">
+      <button type="button" class="snow-toggle" data-snow-toggle aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-snow-label>Snow on</span>
+      </button>
     </div>
-    <dl class="hero-stats" aria-label="At a glance">
-      <div><dt>Open-trial alerts</dt><dd id="stat-alerts">0</dd></div>
-      <div><dt>Cancer centers</dt><dd id="stat-centers">0</dd></div>
-      <div><dt>Physicians reporting</dt><dd id="stat-physicians">0</dd></div>
-    </dl>
-  </div>
-</section>
+    <h1>Know the day a trial opens, not months later.</h1>
+    <p class="lede">{{ app_name }} texts oncologists one question: <q>Do you have a new trial?</q> Each answer is matched to its ClinicalTrials.gov record and lands in the list below.</p>
+    <p class="sky-links"><a class="text-link" href="{{ url_for('how') }}">See how it works</a></p>
 
-<section class="wrap feed-section">
-  <div class="feed-toolbar">
-    <h2>Latest alerts</h2>
-    <div class="feed-filters">
+    <form id="feed-form" class="searchbar" role="search" data-snow-ledge>
+      <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <label class="visually-hidden" for="feed-search">Search alerts</label>
-      <input id="feed-search" type="search" placeholder="Search by trial, cancer type or physician" autocomplete="off">
+      <input id="feed-search" type="search" placeholder="Search trials, cancer types, physicians" autocomplete="off">
+      <kbd class="search-key" aria-hidden="true" title="Press / to search">/</kbd>
+      <span class="search-divider" aria-hidden="true"></span>
       <label class="visually-hidden" for="feed-center">Filter by center</label>
       <select id="feed-center">
         <option value="">All centers</option>
         {% for center in centers %}<option value="{{ center }}">{{ center }}</option>{% endfor %}
       </select>
-    </div>
+    </form>
+  </div>
+</section>
+
+<section class="wrap inbox-section" aria-labelledby="inbox-title">
+  <div class="inbox-head">
+    <h2 id="inbox-title">Open-trial alerts</h2>
+    <p id="feed-summary" class="inbox-summary muted"></p>
+    <p class="inbox-live muted"><span id="feed-live-dot" class="live-dot is-off" aria-hidden="true"></span><span id="feed-checked">Connecting</span></p>
   </div>
 
   <ol id="feed" class="feed" aria-live="polite"></ol>
 
   <div id="feed-empty" class="empty" hidden>
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 12h44a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H31L17 57V46h-7a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M16 30h9l4-9 7 17 4-8h8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <h3>No alerts yet</h3>
-    <p>As soon as a physician texts back about a newly opened trial, it will appear here.</p>
+    <p>As soon as a physician texts back about a newly opened trial, it shows up here, newest first. This page checks for new ones every few seconds.</p>
+    <p><a class="text-link" href="{{ url_for('how') }}#try">Try the example conversation</a> to see what an alert looks like.</p>
   </div>
   <div id="feed-nomatch" class="empty" hidden>
     <h3>Nothing matches that search</h3>

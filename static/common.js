@@ -37,6 +37,17 @@
     return date.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
   }
 
+  /* Inbox-style time: just the time today, the day this year, the full date before that. */
+  function formatShort(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date)) return "";
+    var now = new Date();
+    if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+
   function isRecent(iso, hours) {
     var date = new Date(iso);
     return !isNaN(date) && Date.now() - date.getTime() < hours * 3600 * 1000;
@@ -69,35 +80,77 @@
     return line;
   }
 
+  /* One alert, laid out like a row in an inbox: who it is from, the subject, when.
+     Clicking the row opens the full alert underneath it.
+     options: fresh (just arrived), open (start expanded), example (made-up sample,
+     so no registry link), onToggle(id, isOpen). */
   function alertCard(alert, options) {
     options = options || {};
-    var meta = el("div", { class: "alert-meta" });
-    if (isRecent(alert.created_at, 72)) meta.appendChild(el("span", { class: "badge badge-new", text: "New" }));
-    meta.appendChild(el("span", { text: "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " · " + formatWhen(alert.created_at) }));
+    var conditions = (alert.conditions || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean);
+    var hasPhase = alert.phase && alert.phase !== "Not applicable";
+    var unread = options.example || isRecent(alert.created_at, 72);
+    var bodyId = "alert-body-" + (options.example ? "example" : alert.id);
 
-    var headline = el("p", { class: "alert-headline" },
-      alert.physician_display + " wants to let you know that ",
-      el("strong", { text: studyName(alert) }),
-      " is open at ",
-      el("strong", { text: alert.institution }),
-      ".");
+    // A long title is cut short in the row so "is open at ..." still fits; the full title shows when opened.
+    var rowName = studyName(alert) || "";
+    if (rowName.length > 58) rowName = rowName.slice(0, 55).replace(/[\s,;:(]+$/, "") + "…";
+    var snippet = alert.acronym ? alert.title : [hasPhase ? alert.phase : "", conditions[0] || ""].filter(Boolean).join(" · ");
+    var subject = el("span", { class: "alert-subject" },
+      options.example ? el("span", { class: "tag", text: "Example" }) : null,
+      el("strong", { text: rowName }),
+      " is open at " + alert.institution,
+      snippet ? el("span", { class: "alert-snippet", text: " · " + snippet }) : null);
+
+    var row = el("button", {
+      class: "alert-row", type: "button", "aria-expanded": options.open ? "true" : "false", "aria-controls": bodyId
+    },
+      el("span", { class: "alert-dot", "aria-hidden": "true" }),
+      el("span", { class: "alert-from", text: alert.physician_display }),
+      subject,
+      el("time", { class: "alert-when", datetime: alert.created_at, title: formatWhen(alert.created_at), text: formatShort(alert.created_at) }),
+      el("span", { class: "alert-caret", "aria-hidden": "true" }));
 
     var chips = el("ul", { class: "chips" });
-    chips.appendChild(el("li", null, el("a", {
-      class: "chip chip-nct", href: "https://clinicaltrials.gov/study/" + encodeURIComponent(alert.nct_id),
-      target: "_blank", rel: "noopener", text: alert.nct_id + " ↗"
-    })));
-    if (alert.phase && alert.phase !== "Not applicable") chips.appendChild(el("li", { class: "chip", text: alert.phase }));
-    (alert.conditions || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3)
-      .forEach(function (condition) { chips.appendChild(el("li", { class: "chip", text: condition })); });
+    chips.appendChild(el("li", null, options.example
+      ? el("span", { class: "chip chip-nct", text: alert.nct_id })
+      : el("a", {
+        class: "chip chip-nct", href: "https://clinicaltrials.gov/study/" + encodeURIComponent(alert.nct_id),
+        target: "_blank", rel: "noopener", text: alert.nct_id + " ↗"
+      })));
+    if (hasPhase) chips.appendChild(el("li", { class: "chip", text: alert.phase }));
+    conditions.slice(0, 3).forEach(function (condition) { chips.appendChild(el("li", { class: "chip", text: condition })); });
 
-    return el("li", { class: "alert-card" + (options.fresh ? " is-new" : ""), "data-id": alert.id },
-      meta,
-      headline,
+    var detail = el("div", { class: "alert-detail" },
+      el("p", { class: "alert-headline" },
+        alert.physician_display + " wants to let you know that ",
+        el("strong", { text: studyName(alert) }),
+        " is open at ",
+        el("strong", { text: alert.institution }),
+        "."),
       alert.acronym ? el("p", { class: "alert-title", text: alert.title }) : null,
       chips,
-      registryLine(alert));
+      registryLine(alert),
+      el("p", {
+        class: "alert-meta",
+        text: "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " on " + formatWhen(alert.created_at)
+      }));
+
+    var item = el("li", {
+      class: "alert-card" + (unread ? " is-unread" : "") + (options.open ? " is-open" : "") + (options.fresh ? " is-new" : ""),
+      "data-id": alert.id
+    }, row, el("div", { class: "alert-body", id: bodyId }, el("div", { class: "alert-body-inner" }, detail)));
+
+    row.addEventListener("click", function () {
+      var open = !item.classList.contains("is-open");
+      item.classList.toggle("is-open", open);
+      row.setAttribute("aria-expanded", open ? "true" : "false");
+      if (options.onToggle) options.onToggle(alert.id, open);
+    });
+    return item;
   }
 
-  window.TU = { el: el, formatWhen: formatWhen, formatDay: formatDay, alertCard: alertCard, studyName: studyName };
+  window.TU = {
+    el: el, formatWhen: formatWhen, formatDay: formatDay, formatShort: formatShort,
+    alertCard: alertCard, studyName: studyName
+  };
 })();

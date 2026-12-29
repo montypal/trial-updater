@@ -1,90 +1,126 @@
 {% extends "base.html" %}
 {% block title %}How {{ app_name }} works{% endblock %}
 {% block content %}
-<section class="wrap page-head">
-  <p class="eyebrow">How it works</p>
-  <h1>One text message keeps the trial list honest.</h1>
-  <p class="lede">Public registries like ClinicalTrials.gov often lag behind what is really happening at a cancer center, so it is hard to know which trials are truly open and enrolling. The people who know for certain are the physicians running them. {{ app_name }} asks them directly, by text.</p>
+<section class="sky sky-plain" data-snow>
+  <div class="wrap sky-inner">
+    <div class="sky-top">
+      <button type="button" class="snow-toggle" data-snow-toggle aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-snow-label>Snow on</span>
+      </button>
+    </div>
+    <h1>One text message keeps the trial list honest.</h1>
+    <p class="lede">Public registries like ClinicalTrials.gov often lag behind what is really happening at a cancer center, so it is hard to know which trials are truly open and enrolling. The people who know for certain are the physicians running them. {{ app_name }} asks them directly, by text.</p>
+  </div>
 </section>
 
-<section class="wrap">
-  <ol class="circuit" aria-label="The five steps">
-    <li class="step step-human">
-      <span class="step-num">1</span>
-      <h3>The physician agrees</h3>
-      <p>A quick yes, in person or by email. This is the only step a person has to do.</p>
-      <span class="step-tag">By hand, once</span>
-    </li>
-    <li class="step">
-      <span class="step-num">2</span>
-      <h3>Their mobile number goes in</h3>
-      <p>The number is stored privately. It is never shown on the site.</p>
-      <span class="step-tag">By hand, once</span>
-    </li>
-    <li class="step step-auto">
-      <span class="step-num">3</span>
-      <h3>{{ app_name }} texts them</h3>
-      <p><q>Do you have any new clinical trials open? Reply 1 for yes, 2 for no.</q></p>
-      <span class="step-tag">Automatic</span>
-    </li>
-    <li class="step step-auto">
-      <span class="step-num">4</span>
-      <h3>They reply</h3>
-      <p>A trial name, an NCT number or a screenshot. It takes a few seconds between patients.</p>
-      <span class="step-tag">Automatic</span>
-    </li>
-    <li class="step step-auto">
-      <span class="step-num">5</span>
-      <h3>Matched and posted</h3>
-      <p>The reply is matched to its ClinicalTrials.gov record, the physician confirms, and the alert goes live.</p>
-      <span class="step-tag">Automatic</span>
-    </li>
-  </ol>
-  <p class="circuit-loop"><span aria-hidden="true">↺</span> Steps 3 to 5 repeat on their own. After the first two steps, nobody has to lift a finger.</p>
+<section class="wrap steps" aria-label="The five steps">
+  <div class="steps-group">
+    <p class="steps-label">By hand, once</p>
+    <ol class="steps-list">
+      <li class="step">
+        <span class="step-num" aria-hidden="true">1</span>
+        <h3>The physician agrees</h3>
+        <p>A quick yes, in person or by email.</p>
+      </li>
+      <li class="step">
+        <span class="step-num" aria-hidden="true">2</span>
+        <h3>Their mobile number goes in</h3>
+        <p>Stored privately. It is never shown on the site.</p>
+      </li>
+    </ol>
+  </div>
+  <div class="steps-group steps-auto">
+    <p class="steps-label">Automatic <span class="steps-loop muted">These three repeat on their own</span></p>
+    <ol class="steps-list" start="3">
+      <li class="step">
+        <span class="step-num" aria-hidden="true">3</span>
+        <h3>{{ app_name }} texts them</h3>
+        <p><q>Do you have any new clinical trials open? Reply 1 for yes, 2 for no.</q></p>
+      </li>
+      <li class="step">
+        <span class="step-num" aria-hidden="true">4</span>
+        <h3>They reply</h3>
+        <p>A trial name, an NCT number or a screenshot. A few seconds between patients.</p>
+      </li>
+      <li class="step">
+        <span class="step-num" aria-hidden="true">5</span>
+        <h3>Matched and posted</h3>
+        <p>The reply is matched to its ClinicalTrials.gov record, the physician confirms, and the alert goes live.</p>
+      </li>
+    </ol>
+  </div>
 </section>
 
-<section class="wrap two-col">
-  <div class="phone phone-static" aria-label="Example conversation">
-    <div class="phone-screen">
-      <div class="phone-top"><span class="phone-avatar">TU</span><span class="phone-contact">{{ app_name }}<small>Text message</small></span></div>
-      <div class="thread">
-        <p class="bubble them">Hi Dr. Rivera, {{ app_name }} checking in. Any new clinical trials open at your center? Reply 1 for YES or 2 for NO.</p>
-        <p class="bubble me">1</p>
-        <p class="bubble them">Great! Reply with the trial's name or NCT number, or send a screenshot of it.</p>
-        <p class="bubble me">The EXAMPLE-1 study</p>
-        <p class="bubble them">I found NCT######## - EXAMPLE-1 - Example Study Title [Phase 2]. Is that the one? Reply 1 for YES or 2 for NO.</p>
-        <p class="bubble me">1</p>
-        <p class="bubble them">Posted, thank you! Any other new trials? Reply 1 for YES or 2 for NO.</p>
-        <p class="bubble me">2</p>
+<section class="wrap try" id="try">
+  <div>
+    <div class="phone phone-try" id="try-phone" data-app-name="{{ app_name }}">
+      <div class="phone-screen">
+        <div class="phone-top"><span class="phone-avatar">TU</span><span class="phone-contact">{{ app_name }}<small>Text message</small></span></div>
+        <div class="thread" id="try-thread" aria-live="polite">
+          <p class="bubble-note">Turn on JavaScript to play the example conversation.</p>
+        </div>
+        <div class="phone-replies" id="try-replies" aria-label="Your reply"></div>
       </div>
     </div>
-    <p class="phone-caption">An example with made-up names, to show the shape of a check-in.</p>
+    <p class="phone-caption">An example with made-up names. Nothing here is sent to anyone or posted on the site. <button type="button" class="link-btn" id="try-reset">Start over</button></p>
   </div>
 
-  <div class="explain">
-    <h2>Built around a busy clinic day</h2>
-    <dl class="explain-list">
-      <div>
-        <dt>Text first</dt>
-        <dd>A text gets read and answered in seconds. No app to install, no password, no form.</dd>
+  <div class="try-side">
+    <div>
+      <h2>Try it. You are the physician.</h2>
+      <p>Tap a reply in the phone to answer the way <q>Dr. Rivera</q> might between patients. The messages are the same ones the real system sends.</p>
+    </div>
+
+    <div class="try-panel">
+      <h3>How often it asks</h3>
+      <ol class="cadence-track" id="try-cadence" aria-label="Days between check-ins">
+        <li class="is-on">2 days</li>
+        <li>4 days</li>
+        <li>1 week</li>
+        <li>2 weeks</li>
+        <li>1 month</li>
+      </ol>
+      <p class="hint" id="try-cadence-note" aria-live="polite">A new physician starts at every 2 days. Each <q>no</q> stretches the gap. A reported trial brings it back.</p>
+    </div>
+
+    <div class="try-panel">
+      <h3>What gets posted</h3>
+      <ol class="feed feed-compact" id="try-feed"></ol>
+      <div class="empty empty-small" id="try-feed-empty">
+        <p>Nothing yet. An alert only appears after the physician confirms the study.</p>
       </div>
-      <div>
-        <dt>Nothing posts without a yes</dt>
-        <dd>Every reply is matched to a real ClinicalTrials.gov record and shown back to the physician. It only goes live once they confirm it is the right study.</dd>
-      </div>
-      <div>
-        <dt>Often at first, then rarely</dt>
-        <dd>A newly enrolled physician may have several trials to share, so check-ins start a couple of days apart. Each <q>no</q> stretches the gap, up to once a month. A <q>yes</q> brings it back, because there may be more.</dd>
-      </div>
-      <div>
-        <dt>Shows where the registry is behind</dt>
-        <dd>Each alert notes what ClinicalTrials.gov currently says about the study and whether that center is listed as a site there yet.</dd>
-      </div>
-      <div>
-        <dt>Easy to leave</dt>
-        <dd>Replying STOP ends the texts immediately.</dd>
-      </div>
-    </dl>
+    </div>
   </div>
 </section>
+
+<section class="wrap explain">
+  <h2>Built around a busy clinic day</h2>
+  <dl class="explain-list">
+    <div>
+      <dt>Text first</dt>
+      <dd>A text gets read and answered in seconds. No app to install, no password, no form.</dd>
+    </div>
+    <div>
+      <dt>Nothing posts without a yes</dt>
+      <dd>Every reply is matched to a real ClinicalTrials.gov record and shown back to the physician. It only goes live once they confirm it is the right study.</dd>
+    </div>
+    <div>
+      <dt>Often at first, then rarely</dt>
+      <dd>A newly enrolled physician may have several trials to share, so check-ins start a couple of days apart. Each <q>no</q> stretches the gap, up to once a month. A <q>yes</q> brings it back, because there may be more.</dd>
+    </div>
+    <div>
+      <dt>Shows where the registry is behind</dt>
+      <dd>Each alert notes what ClinicalTrials.gov currently says about the study and whether that center is listed as a site there yet.</dd>
+    </div>
+    <div>
+      <dt>Easy to leave</dt>
+      <dd>Replying STOP ends the texts immediately.</dd>
+    </div>
+  </dl>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='common.js') }}"></script>
+<script src="{{ url_for('static', filename='how.js') }}"></script>
 {% endblock %}
