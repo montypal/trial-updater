@@ -22,7 +22,7 @@ from . import config, ctgov, db, institutions
 log = logging.getLogger("trialupdater.centerlists")
 
 SOURCE = "center_list"
-SENDER = "TrialTree list"
+SENDER = "Center trial list"
 MAX_TRIALS = 2000
 # If the registry says a study is over, a list alone is not enough to call it open.
 ENDED = {"Completed", "Terminated", "Withdrawn", "No longer available"}

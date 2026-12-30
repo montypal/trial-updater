@@ -135,7 +135,7 @@
       el("p", {
         class: "alert-meta",
         text: listed
-          ? "From TrialTree's list of trials open at this center, added " + formatWhen(alert.created_at) +
+          ? "From this center's list of open trials, added " + formatWhen(alert.created_at) +
             ". No physician has confirmed it by text yet."
           : "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " on " + formatWhen(alert.created_at)
       }));

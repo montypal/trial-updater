@@ -140,6 +140,9 @@ def _migrate(conn):
             "DROP TABLE alerts_old;"
             "COMMIT;"
         )
+    # List entries used to carry an older label; keep them in step with the current one.
+    conn.execute("UPDATE alerts SET physician_display = 'Center trial list' "
+                 "WHERE physician_id IS NULL AND physician_display = 'TrialTree list'")
     # One center-list entry per study per center.
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_center_list "
                  "ON alerts(nct_id, institution) WHERE physician_id IS NULL")

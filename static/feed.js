@@ -35,7 +35,7 @@
         dividerDone = true;
         list.appendChild(TU.el("li", { class: "feed-divider" },
           TU.el("strong", { text: "From center trial lists" }),
-          " Collected by TrialTree. Not yet confirmed by a physician's text."));
+          " Not yet confirmed by a physician's text."));
       }
       list.appendChild(TU.alertCard(alert, {
         fresh: freshIds && freshIds.indexOf(alert.id) !== -1,
