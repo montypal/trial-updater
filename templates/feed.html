@@ -1,21 +1,29 @@
 {% extends "base.html" %}
-{% block title %}{{ app_name }} · Newly opened clinical trials{% endblock %}
+{% block title %}{{ app_name }} · Open prostate, bladder and kidney cancer trials in Southern California{% endblock %}
+{% block body_class %}has-hero{% endblock %}
 {% block content %}
-<section class="sky" data-snow>
-  <div class="wrap sky-inner">
-    <div class="sky-top">
-      <button type="button" class="snow-toggle" data-snow-toggle aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-snow-label>Snow on</span>
-      </button>
+<section class="hero{% if hero %} has-photo{% endif %}">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="hero-kicker">Prostate, bladder and kidney cancer trials · Southern California pilot</p>
+      <h1>Know the day a trial opens, not months later.</h1>
+      <p class="lede">{{ app_name }} texts oncologists one question: <q>Do you have a new trial?</q> Each answer is matched to its ClinicalTrials.gov record, checked by our team and listed below by cancer type.</p>
+      <p class="hero-actions">
+        <a class="btn btn-light" href="{{ url_for('how') }}">See how it works</a>
+        <a class="text-link" href="{{ url_for('join') }}">I'm a physician. Sign me up</a>
+      </p>
     </div>
-    <h1>Know the day a trial opens, not months later.</h1>
-    <p class="lede">{{ app_name }} texts oncologists one question: <q>Do you have a new trial?</q> Each answer is matched to its ClinicalTrials.gov record and lands in the list below.</p>
-    <p class="sky-links"><a class="text-link" href="{{ url_for('how') }}">See how it works</a></p>
-
-    <form id="feed-form" class="searchbar" role="search" data-snow-ledge>
+    {% if hero %}
+    <figure class="hero-photo">
+      <img src="{{ url_for('static', filename=hero.file) }}" alt="{{ hero.alt }}" width="{{ hero.width }}" height="{{ hero.height }}">
+      <figcaption>Photo: {% if hero.credit_url %}<a href="{{ hero.credit_url }}" target="_blank" rel="noopener">{{ hero.credit }}</a>{% else %}{{ hero.credit }}{% endif %}</figcaption>
+    </figure>
+    {% endif %}
+  </div>
+  <div class="wrap">
+    <form id="feed-form" class="searchbar" role="search">
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <label class="visually-hidden" for="feed-search">Search alerts</label>
+      <label class="visually-hidden" for="feed-search">Search trials</label>
       <input id="feed-search" type="search" placeholder="Search trials, cancer types, physicians" autocomplete="off">
       <kbd class="search-key" aria-hidden="true" title="Press / to search">/</kbd>
       <span class="search-divider" aria-hidden="true"></span>
@@ -30,22 +38,32 @@
 
 <section class="wrap inbox-section" aria-labelledby="inbox-title">
   <div class="inbox-head">
-    <h2 id="inbox-title">Open-trial alerts</h2>
+    <h2 id="inbox-title">Open trials</h2>
     <p id="feed-summary" class="inbox-summary muted"></p>
     <p class="inbox-live muted"><span id="feed-live-dot" class="live-dot is-off" aria-hidden="true"></span><span id="feed-checked">Connecting</span></p>
   </div>
 
-  <ol id="feed" class="feed" aria-live="polite"></ol>
+  <div class="inbox-tools">
+    <div class="seg" role="group" aria-label="How to arrange the list">
+      <button type="button" id="view-type" aria-pressed="true">By cancer type</button>
+      <button type="button" id="view-new" aria-pressed="false">Newest first</button>
+    </div>
+    <nav id="type-jump" class="type-jump" aria-label="Jump to a cancer type"></nav>
+  </div>
+
+  <div id="feed-groups" class="feed-groups" data-types='{{ cancer_types | tojson }}'></div>
+  <ol id="feed" class="feed" aria-live="polite" hidden></ol>
 
   <div id="feed-empty" class="empty" hidden>
-    <h3>No alerts yet</h3>
-    <p>As soon as a physician texts back about a newly opened trial, it shows up here, newest first. This page checks for new ones every few seconds.</p>
+    <h3>No trials listed yet</h3>
+    <p>As soon as a physician texts back about a newly opened trial and our team has checked it, it shows up here. This page looks for new ones every few seconds.</p>
     <p><a class="text-link" href="{{ url_for('how') }}#try">Try the example conversation</a> to see what an alert looks like.</p>
   </div>
   <div id="feed-nomatch" class="empty" hidden>
     <h3>Nothing matches that search</h3>
     <p>Try a different trial name, cancer type or center.</p>
   </div>
+  <p class="inbox-foot muted" id="feed-foot" hidden>Dates marked <q>CT.gov</q> are when ClinicalTrials.gov last updated that study's record. A study that fits two cancer types is listed under both.</p>
 </section>
 {% endblock %}
 {% block scripts %}

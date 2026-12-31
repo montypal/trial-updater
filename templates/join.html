@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Physician sign-up · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="wrap page-head">
+  <p class="eyebrow">For physicians</p>
+  <h1>Share your open trials by text.</h1>
+  <p class="lede">Sign up once. Now and then you get one text asking whether a new trial has opened at your center. Reply in a few seconds and it reaches the referring doctors and patients who need it.</p>
+</section>
+
+<section class="wrap join-grid">
+  <form class="card form-card" id="join-form" autocomplete="on" novalidate>
+    <h2>Sign up</h2>
+    <div class="field-row">
+      <div class="field"><label for="j-first">First name</label><input id="j-first" name="first_name" required maxlength="60" autocomplete="given-name"></div>
+      <div class="field"><label for="j-last">Last name</label><input id="j-last" name="last_name" required maxlength="60" autocomplete="family-name"></div>
+    </div>
+    <div class="field">
+      <label for="j-center">Cancer center</label>
+      <select id="j-center" name="center" required>
+        <option value="">Choose your center</option>
+        {% for center in centers %}<option value="{{ center }}">{{ center }}</option>{% endfor %}
+        <option value="other">My center is not listed</option>
+      </select>
+    </div>
+    <div class="field" id="j-other-wrap" hidden>
+      <label for="j-other">Name of your center</label>
+      <input id="j-other" name="other_center" maxlength="120">
+      <p class="hint">The pilot covers {{ region }}. We will keep your details and get in touch as we add centers.</p>
+    </div>
+    <div class="field">
+      <label for="j-phone">Mobile number</label>
+      <input id="j-phone" name="phone" type="tel" required placeholder="(555) 555-0100" inputmode="tel" autocomplete="tel">
+      <p class="hint">Kept private. It is never shown on the site or shared.</p>
+    </div>
+    <div class="field visually-hidden" aria-hidden="true">
+      <label for="j-website">Leave this box empty</label>
+      <input id="j-website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    <fieldset class="consent">
+      <legend>Your agreement</legend>
+      <label class="check"><input type="checkbox" id="j-consent" name="consent" required> <span>I agree to get check-in texts from {{ app_name }} and to have the trials I report posted publicly under my name. Message and data rates may apply.</span></label>
+    </fieldset>
+    <p class="notice notice-error" id="join-error" role="alert" hidden></p>
+    <button class="btn btn-primary" type="submit" id="join-submit">Sign up</button>
+  </form>
+
+  <div class="card join-done" id="join-done" hidden tabindex="-1">
+    <h2>Thank you. You are on the list.</h2>
+    <p>A person on our team checks every sign-up before any text goes out. Once yours is approved, the first check-in arrives during working hours.</p>
+    <p>Reply <strong>STOP</strong> to any text to leave. No more messages will be sent.</p>
+    <p><a class="text-link" href="{{ url_for('how') }}#try">See what the conversation looks like</a></p>
+  </div>
+
+  <div class="join-side">
+    <h2>What to expect</h2>
+    <dl class="explain-list explain-tight">
+      <div><dt>One short text</dt><dd><q>Do you have any new clinical trials open? Reply 1 for yes, 2 for no.</q> Often at first, then as rarely as once a month.</dd></div>
+      <div><dt>You confirm the match</dt><dd>Send a trial name, an NCT number or a screenshot. We find the ClinicalTrials.gov record and you confirm it is the right study.</dd></div>
+      <div><dt>Add a note if you like</dt><dd>A line for other physicians, such as who the trial still needs.</dd></div>
+      <div><dt>We check it, then it is listed</dt><dd>Our team looks at every report before it goes on the site.</dd></div>
+      <div><dt>Leave any time</dt><dd>Reply STOP and the texts end.</dd></div>
+    </dl>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='join.js') }}"></script>
+{% endblock %}

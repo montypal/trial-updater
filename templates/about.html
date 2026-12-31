@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}About · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="wrap page-head">
+  <p class="eyebrow">About</p>
+  <h1>A trial can only help a patient who hears that it is open.</h1>
+  <p class="lede">{{ app_name }} is a live list of cancer trials that are open right now, kept current by the physicians who run them. It is built first for doctors: the oncologist deciding where to send a patient, and the one whose trial needs patients.</p>
+</section>
+
+<section class="wrap about-stats" aria-label="The problem in numbers">
+  <div class="stat">
+    <p class="stat-num">56%</p>
+    <p class="stat-text">of cancer patients had no trial available for them at the place they were treated.</p>
+  </div>
+  <div class="stat">
+    <p class="stat-num">8%</p>
+    <p class="stat-text">of cancer patients ended up enrolling in a trial.</p>
+  </div>
+  <div class="stat">
+    <p class="stat-num">77%</p>
+    <p class="stat-text">could not take part because no trial was available or they were not eligible.</p>
+  </div>
+  <p class="stat-source muted">From a review of 13 studies and 8,883 patients: Unger and colleagues, <cite>Journal of the National Cancer Institute</cite>, 2019. <a href="https://doi.org/10.1093/jnci/djy221" target="_blank" rel="noopener">Read the study</a></p>
+</section>
+
+<section class="wrap about-body">
+  <div class="about-block">
+    <h2>The problem</h2>
+    <p>When the trial a patient needs is not open where they are treated, the next question is whether it is open somewhere nearby. That is harder to answer than it should be.</p>
+    <p>ClinicalTrials.gov holds the official record of every study, but a public listing may not show the nuanced details of trial availability. A center can open a study weeks before the registry shows it as a site. Enrollment can pause. A trial can be nearly full. The people who know are the physicians running the study, and today that knowledge travels by phone calls and hallway conversations.</p>
+  </div>
+
+  <div class="about-block">
+    <h2>What {{ app_name }} does differently</h2>
+    <ul class="about-list">
+      <li><strong>It asks the source.</strong> Enrolled physicians get one short text: <q>Do you have a new trial?</q> A reply takes a few seconds between patients.</li>
+      <li><strong>It checks every answer.</strong> Each reply is matched to its ClinicalTrials.gov record, the physician confirms the match, and a person on our team looks at it before it is listed.</li>
+      <li><strong>It shows who said so.</strong> Each alert names the physician and the center, so a referring doctor knows whom to call.</li>
+      <li><strong>It carries what a registry cannot.</strong> A physician can add a short note for colleagues, such as which patients the trial still needs.</li>
+      <li><strong>It is sorted the way doctors think.</strong> By cancer type, then by center.</li>
+    </ul>
+    <p><a class="text-link" href="{{ url_for('how') }}">See the five steps and try the example conversation</a></p>
+  </div>
+
+  <div class="about-block">
+    <h2>Why genitourinary cancers, and why {{ region }}</h2>
+    <p>Genitourinary cancers are cancers of the prostate, bladder, kidney and nearby organs. We started here because it is the field we know. This project grew out of research at City of Hope on how available clinical trials are to patients with these cancers, including a poster on trial availability in bladder cancer presented by a member of our team. That work pointed to the same gap again and again: too few trials within reach, and no simple way to see which ones are open.</p>
+    <p>The pilot covers these {{ region }} centers:</p>
+    <ul class="center-chips">
+      {% for center in centers %}<li>{{ center }}</li>{% endfor %}
+    </ul>
+    <p>A report from a center outside the pilot area is held by our team and not listed.</p>
+  </div>
+
+  <div class="about-block">
+    <h2>Where this goes next</h2>
+    <p>{{ region }} is the pilot, not the limit. The same text conversation works anywhere a physician has a phone. The plan is one page per region, each kept current by its own physicians, across North America, Canada included. Other cancer types can be added the same way.</p>
+  </div>
+
+  <div class="about-block">
+    <h2>How we keep it trustworthy</h2>
+    <ul class="about-list">
+      <li><strong>Physicians are approved first.</strong> Anyone can ask to sign up, and no text goes out until our team has checked the sign-up.</li>
+      <li><strong>Nothing is listed without a check.</strong> A reported trial waits for a person on our team, who confirms the study and the center before it appears.</li>
+      <li><strong>Study facts come from the registry.</strong> Titles, phases and status are read from ClinicalTrials.gov, never typed in from memory.</li>
+      <li><strong>Phone numbers stay private.</strong> They are never shown on the site or in its data.</li>
+      <li><strong>Leaving is one word.</strong> A physician who replies STOP gets no more texts.</li>
+    </ul>
+  </div>
+
+  <div class="about-block">
+    <h2>Who we are</h2>
+    <p>{{ app_name }} was built by Charlotte Mar and Aarav Pal, high school students in Southern California, for HackTheCure 2026 in the Healthcare Access and Equity track. All of the code was written during the event.</p>
+    <p class="muted">This site gives information only. It is not medical advice and it does not decide who is eligible for a study. Always confirm a trial with the study team.</p>
+  </div>
+</section>
+{% endblock %}

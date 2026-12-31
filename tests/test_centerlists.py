@@ -68,6 +68,15 @@ class CenterListTest(unittest.TestCase):
         self.assertNotIn("Dr.", row["physician_display"])
         self.assertEqual(centerlists.count(), 1)
 
+    def test_importing_again_refreshes_registry_details(self):
+        centerlists.add_entry(candidate("NCT04510597"), "City of Hope")
+        newer = dict(candidate("NCT04510597"), ctgov_status="Active, not recruiting",
+                     registry_updated="2026-10-08")
+        self.assertFalse(centerlists.add_entry(newer, "City of Hope"))
+        row = db.one("SELECT * FROM alerts")
+        self.assertEqual(row["ctgov_status"], "Active, not recruiting")
+        self.assertEqual(row["registry_updated"], "2026-10-08")
+
     def test_physician_alert_replaces_list_entry_and_sorts_first(self):
         centerlists.add_entry(candidate("NCT04510597"), "City of Hope")
         centerlists.add_entry(candidate("NCT07037004"), "City of Hope")
@@ -76,7 +85,10 @@ class CenterListTest(unittest.TestCase):
             "INSERT INTO physicians (first_name, last_name, institution, phone, consent_at, "
             "consent_method, created_at) VALUES (?,?,?,?,?,?,?)",
             ("Test", "Physician", "City of Hope", "+15555550101", now, "verbal", now))
-        engine.post_alert(db.get_physician(pid), candidate("NCT04510597"), "text", "sim")
+        alert_id, _ = engine.post_alert(db.get_physician(pid), candidate("NCT04510597"), "text", "sim")
+        # Until the team approves it, the list entry is what the public sees.
+        self.assertEqual([a["source"] for a in db.list_public_alerts()], ["center_list", "center_list"])
+        self.assertTrue(engine.review_alert(alert_id, True)[0])
         public = db.list_public_alerts()
         self.assertEqual([(a["nct_id"], a["source"]) for a in public],
                          [("NCT04510597", "text"), ("NCT07037004", "center_list")])
@@ -90,7 +102,7 @@ class CenterListTest(unittest.TestCase):
             "INSERT INTO physicians (first_name, last_name, institution, phone, consent_at, "
             "consent_method, created_at) VALUES (?,?,?,?,?,?,?)",
             ("Test", "Physician", "City of Hope", "+15555550102", now, "verbal", now))
-        engine.post_alert(db.get_physician(pid), candidate("NCT04510597"), "text", "sim")
+        engine.post_alert(db.get_physician(pid), candidate("NCT04510597"), "text", "sim", approved=True)
         self.assertEqual(centerlists.remove_all(), 1)
         self.assertEqual([a["source"] for a in db.list_public_alerts()], ["text"])
 

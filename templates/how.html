@@ -16,17 +16,17 @@
 
 <section class="wrap steps" aria-label="The five steps">
   <div class="steps-group">
-    <p class="steps-label">By hand, once</p>
+    <p class="steps-label">Once</p>
     <ol class="steps-list">
       <li class="step">
         <span class="step-num" aria-hidden="true">1</span>
-        <h3>The physician agrees</h3>
-        <p>A quick yes, in person or by email.</p>
+        <h3>The physician signs up</h3>
+        <p>On the <a href="{{ url_for('join') }}">sign-up page</a>, or in person with our team. Their mobile number is stored privately and never shown.</p>
       </li>
       <li class="step">
         <span class="step-num" aria-hidden="true">2</span>
-        <h3>Their mobile number goes in</h3>
-        <p>Stored privately. It is never shown on the site.</p>
+        <h3>Our team approves them</h3>
+        <p>A person checks every sign-up before any text goes out.</p>
       </li>
     </ol>
   </div>
@@ -41,12 +41,12 @@
       <li class="step">
         <span class="step-num" aria-hidden="true">4</span>
         <h3>They reply</h3>
-        <p>A trial name, an NCT number or a screenshot. A few seconds between patients.</p>
+        <p>A trial name, an NCT number or a screenshot, plus an optional note for other physicians. A few seconds between patients.</p>
       </li>
       <li class="step">
         <span class="step-num" aria-hidden="true">5</span>
-        <h3>Matched and posted</h3>
-        <p>The reply is matched to its ClinicalTrials.gov record, the physician confirms, and the alert goes live.</p>
+        <h3>Matched, checked and posted</h3>
+        <p>The reply is matched to its ClinicalTrials.gov record and the physician confirms. Our team gives it a quick check, then it goes live.</p>
       </li>
     </ol>
   </div>
@@ -86,9 +86,17 @@
 
     <div class="try-panel">
       <h3>What gets posted</h3>
+      <div class="review-card" id="try-review" hidden>
+        <p class="review-label">Waiting for the team's check</p>
+        <p id="try-review-text"></p>
+        <p class="review-note" id="try-review-note" hidden></p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-small" id="try-approve">Approve it (you are the team now)</button>
+        </div>
+      </div>
       <ol class="feed feed-compact" id="try-feed"></ol>
       <div class="empty empty-small" id="try-feed-empty">
-        <p>Nothing yet. An alert only appears after the physician confirms the study.</p>
+        <p>Nothing yet. A trial appears after the physician confirms the study and the team approves it.</p>
       </div>
     </div>
   </div>
@@ -102,8 +110,16 @@
       <dd>A text gets read and answered in seconds. No app to install, no password, no form.</dd>
     </div>
     <div>
-      <dt>Nothing posts without a yes</dt>
-      <dd>Every reply is matched to a real ClinicalTrials.gov record and shown back to the physician. It only goes live once they confirm it is the right study.</dd>
+      <dt>Nothing posts without two yeses</dt>
+      <dd>Every reply is matched to a real ClinicalTrials.gov record and shown back to the physician, who confirms it is the right study. Then a person on our team checks the study and the center before it goes live.</dd>
+    </div>
+    <div>
+      <dt>Room for what a registry cannot say</dt>
+      <dd>After confirming, the physician can add a short note for colleagues, such as <q>We need 5 more patients over 50 for this trial.</q> It shows with the alert.</dd>
+    </div>
+    <div>
+      <dt>A pilot with borders</dt>
+      <dd>The pilot covers prostate, bladder and kidney cancer trials at Southern California centers. A report from outside that area is held by our team and not listed.</dd>
     </div>
     <div>
       <dt>Often at first, then rarely</dt>

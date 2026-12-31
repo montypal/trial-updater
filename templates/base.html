@@ -12,6 +12,7 @@
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
 </head>
 <body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to the page content</a>
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="{{ url_for('feed') }}">
@@ -19,26 +20,36 @@
           <path class="mark-bubble" d="M7 6h26a5 5 0 0 1 5 5v15a5 5 0 0 1-5 5H19l-8.5 6.5V31H7a5 5 0 0 1-5-5V11a5 5 0 0 1 5-5z"/>
           <path class="mark-pulse" d="M8 19h6l3-7 5 13 3-6h7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="brand-name">{{ app_name }}</span>
+        <span class="brand-text">
+          <span class="brand-name">{{ app_name }}</span>
+          <span class="brand-tag">Open trials, straight from the physicians running them</span>
+        </span>
       </a>
       <nav class="site-nav" aria-label="Main">
-        <a href="{{ url_for('feed') }}" {% if request.endpoint == 'feed' %}aria-current="page"{% endif %}>Alerts</a>
+        <a href="{{ url_for('feed') }}" {% if request.endpoint == 'feed' %}aria-current="page"{% endif %}>Open trials</a>
         <a href="{{ url_for('how') }}" {% if request.endpoint == 'how' %}aria-current="page"{% endif %}>How it works</a>
+        <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>About</a>
         {% if is_admin %}
           <a href="{{ url_for('admin') }}" {% if request.endpoint == 'admin' %}aria-current="page"{% endif %}>Admin</a>
-        {% else %}
-          <a class="nav-quiet" href="{{ url_for('login') }}">Team sign-in</a>
         {% endif %}
+        <a class="nav-cta" href="{{ url_for('join') }}" {% if request.endpoint == 'join' %}aria-current="page"{% endif %}>Physician sign-up</a>
       </nav>
     </div>
   </header>
 
-  <main>{% block content %}{% endblock %}</main>
+  <main id="main">{% block content %}{% endblock %}</main>
 
   <footer class="site-footer">
-    <div class="wrap">
-      <p><strong>{{ app_name }}</strong> shares what physicians tell us about trials open at their own centers. Study details come from ClinicalTrials.gov.</p>
-      <p>This is not medical advice. Always confirm eligibility and enrollment with the study team.</p>
+    <div class="wrap footer-row">
+      <div>
+        <p><strong>{{ app_name }}</strong> shares what physicians tell us about trials open at their own centers. Study details come from ClinicalTrials.gov.</p>
+        <p>This is not medical advice. Always confirm eligibility and enrollment with the study team.</p>
+      </div>
+      <nav class="footer-nav" aria-label="More">
+        <a href="{{ url_for('about') }}">About</a>
+        <a href="{{ url_for('join') }}">Physician sign-up</a>
+        {% if is_admin %}<a href="{{ url_for('admin') }}">Admin</a>{% else %}<a href="{{ url_for('login') }}">Admin sign-in</a>{% endif %}
+      </nav>
     </div>
   </footer>
   {% block scripts %}{% endblock %}

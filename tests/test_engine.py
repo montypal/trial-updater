@@ -86,7 +86,15 @@ class EngineTest(unittest.TestCase):
     def alerts(self):
         return db.list_public_alerts()
 
-    # the main path from the meeting: text -> yes -> name -> confirm -> alert
+    def waiting(self):
+        return db.query("SELECT * FROM alerts WHERE status = 'pending' ORDER BY id")
+
+    def approve_all(self):
+        for row in self.waiting():
+            ok, detail = engine.review_alert(row["id"], True)
+            self.assertTrue(ok, detail)
+
+    # the main path: text -> yes -> name -> confirm -> note -> team check -> alert
     def test_full_yes_flow_posts_alert(self):
         ok, _ = engine.start_outreach(self.pid, "sim")
         self.assertTrue(ok)
@@ -102,9 +110,20 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.alerts(), [])           # nothing posted before they confirm
 
         self.say("1")
+        self.assertEqual(self.state(), engine.AWAIT_NOTE)
+        self.assertIn("add a short note", self.last_out())
+        self.assertEqual(self.waiting(), [])          # nothing saved until the note question is answered
+        self.say("2")                                 # no note
         self.assertEqual(self.state(), engine.AWAIT_MORE)
+        self.assertIn("with our team for a quick check", self.last_out())
+        self.assertEqual(len(self.waiting()), 1)
+        self.assertEqual(self.alerts(), [])           # and nothing public until the team approves
+
+        self.approve_all()
+        self.assertIn("now live", self.last_out())    # the physician is told
         alerts = self.alerts()
         self.assertEqual(len(alerts), 1)
+        self.assertIsNone(alerts[0]["note"])
         self.assertEqual(alerts[0]["nct_id"], "NCT04510597")
         self.assertEqual(alerts[0]["physician_display"], "Dr. Physician")
         self.assertEqual(alerts[0]["institution"], "City of Hope")
@@ -130,6 +149,7 @@ class EngineTest(unittest.TestCase):
         self.say("yes - PROBE")                        # yes and the name in one message
         self.assertEqual(self.state(), engine.AWAIT_CONFIRM)
         self.say("yes")
+        self.say("skip")                               # no note
         self.say("no")
         self.assertEqual(db.get_physician(self.pid)["adaptive_step"], 0)
 
@@ -138,6 +158,8 @@ class EngineTest(unittest.TestCase):
         self.say("NCT07037004")
         self.assertEqual(self.state(), engine.AWAIT_CONFIRM)
         self.say("1")
+        self.say("2")
+        self.approve_all()
         self.assertEqual(self.alerts()[0]["nct_id"], "NCT07037004")
         self.assertEqual(self.alerts()[0]["site_listed"], 0)
 
@@ -149,9 +171,10 @@ class EngineTest(unittest.TestCase):
         self.assertIn("2) NCT07037004", self.last_out())
         self.say("yes")                                # ambiguous with two choices
         self.assertEqual(self.state(), engine.AWAIT_CONFIRM)
-        self.assertEqual(self.alerts(), [])
+        self.assertEqual(self.waiting(), [])
         self.say("2")
-        self.assertEqual(self.alerts()[0]["nct_id"], "NCT07037004")
+        self.say("no")
+        self.assertEqual(self.waiting()[0]["nct_id"], "NCT07037004")
 
     def test_reject_match_then_give_nct(self):
         engine.start_outreach(self.pid, "sim")
@@ -162,15 +185,112 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.alerts(), [])
         self.say("NCT07037004")
         self.say("1")
-        self.assertEqual(self.alerts()[0]["nct_id"], "NCT07037004")
+        self.say("2")
+        self.assertEqual(self.waiting()[0]["nct_id"], "NCT07037004")
 
     def test_duplicate_is_not_posted_twice(self):
-        for _ in range(2):
-            engine.start_outreach(self.pid, "sim")
-            self.say("yes PROBE")
-            self.say("1")
+        engine.start_outreach(self.pid, "sim")
+        self.say("yes PROBE")
+        self.say("1")
+        self.say("2")                                  # no note
+        self.say("2")                                  # no more trials
+        engine.start_outreach(self.pid, "sim")
+        self.say("yes PROBE")
+        self.say("1")
+        self.assertIn("already shared", self.last_out())
+        self.assertEqual(self.state(), engine.AWAIT_MORE)   # no second note question
+        self.say("2")
+        self.assertEqual(len(db.query("SELECT id FROM alerts")), 1)
+
+    # ---- the physician's note ----
+    def confirm_probe(self):
+        engine.start_outreach(self.pid, "sim")
+        self.say("yes PROBE")
+        self.say("1")
+        self.assertEqual(self.state(), engine.AWAIT_NOTE)
+
+    def test_note_is_saved_and_shown_once_approved(self):
+        self.confirm_probe()
+        self.say("We need 5 more patients\nover 50 years old   for this trial.")
+        self.assertIn("Note added", self.last_out())
+        self.assertEqual(self.state(), engine.AWAIT_MORE)
+        self.assertEqual(self.waiting()[0]["note"],
+                         "We need 5 more patients over 50 years old for this trial.")
+        self.assertEqual(self.alerts(), [])
+        self.approve_all()
+        self.assertEqual(self.alerts()[0]["note"],
+                         "We need 5 more patients over 50 years old for this trial.")
+
+    def test_yes_to_the_note_question_asks_for_the_note(self):
+        self.confirm_probe()
+        self.say("1")
+        self.assertEqual(self.state(), engine.AWAIT_NOTE)
+        self.assertIn("text your note", self.last_out())
+        self.say("Enrolling slowly, call before referring")
+        self.assertEqual(self.waiting()[0]["note"], "Enrolling slowly, call before referring")
+
+    def test_long_note_is_cut(self):
+        self.confirm_probe()
+        self.say("x" * 1000)
+        self.assertEqual(len(self.waiting()[0]["note"]), config.NOTE_MAX_CHARS)
+
+    def test_screenshot_instead_of_a_note_keeps_the_confirmed_trial(self):
+        self.confirm_probe()
+        media = messaging.save_media(b"\x89PNG fake", "image/png")
+        self.say("", media_file=media, media_type="image/png")
+        self.assertEqual(self.waiting()[0]["nct_id"], "NCT04510597")
+        self.assertIsNone(self.waiting()[0]["note"])
+        self.assertEqual(db.query("SELECT reason FROM reviews")[0]["reason"], "screenshot")
+
+    def test_unanswered_note_question_still_saves_the_trial(self):
+        self.confirm_probe()
+        old = db.to_iso(datetime.now(timezone.utc) - timedelta(hours=config.CONVERSATION_TIMEOUT_HOURS + 1))
+        db.update_physician(self.pid, state_updated_at=old)
+        engine.expire_stale()
+        self.assertEqual(self.state(), engine.IDLE)
+        self.assertEqual(self.waiting()[0]["nct_id"], "NCT04510597")
+        self.assertEqual(db.get_physician(self.pid)["adaptive_step"], 0)
+
+    def test_stop_at_the_note_question_keeps_the_trial(self):
+        self.confirm_probe()
+        self.say("STOP")
+        self.assertEqual(db.get_physician(self.pid)["opted_out"], 1)
+        self.assertEqual(len(self.waiting()), 1)
+
+    # ---- the team's check ----
+    def test_turned_down_alert_never_shows_and_can_be_reported_again(self):
+        self.confirm_probe()
+        self.say("2")
+        alert_id = self.waiting()[0]["id"]
+        ok, _ = engine.review_alert(alert_id, False)
+        self.assertTrue(ok)
+        self.assertEqual(self.alerts(), [])
+        ok, _ = engine.review_alert(alert_id, True)
+        self.assertFalse(ok)                           # already checked
+        self.say("2")
+        self.confirm_probe()                           # reported again later
+        self.say("Reopened last week")
+        self.assertEqual(len(self.waiting()), 1)
+        self.assertEqual(self.waiting()[0]["note"], "Reopened last week")
+
+    def test_approval_can_be_switched_off(self):
+        config.REQUIRE_APPROVAL = False
+        try:
+            self.confirm_probe()
             self.say("2")
-        self.assertEqual(len(self.alerts()), 1)
+            self.assertIn("Posted!", self.last_out())
+            self.assertEqual(len(self.alerts()), 1)
+        finally:
+            config.REQUIRE_APPROVAL = True
+
+    def test_web_signup_waits_for_approval(self):
+        db.update_physician(self.pid, enroll_status="pending")
+        ok, why = engine.start_outreach(self.pid, "sim")
+        self.assertFalse(ok)
+        self.assertIn("waiting", why)
+        self.assertEqual(engine.run_due_outreach(), 0)
+        db.update_physician(self.pid, enroll_status="approved")
+        self.assertTrue(engine.start_outreach(self.pid, "sim")[0])
 
     def test_unmatched_twice_goes_to_review(self):
         engine.start_outreach(self.pid, "sim")

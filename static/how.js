@@ -12,6 +12,10 @@
   var replies = document.getElementById("try-replies");
   var feed = document.getElementById("try-feed");
   var feedEmpty = document.getElementById("try-feed-empty");
+  var review = document.getElementById("try-review");
+  var reviewText = document.getElementById("try-review-text");
+  var reviewNote = document.getElementById("try-review-note");
+  var approve = document.getElementById("try-approve");
   var track = document.getElementById("try-cadence");
   var cadenceNote = document.getElementById("try-cadence-note");
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -22,11 +26,13 @@
   var NCT = "NCT########";
   var LABEL = STUDY + " (" + NCT + ")";
   var ASK = "Reply 1 for YES or 2 for NO.";
+  var ASK_NOTE = "Want to add a short note for other physicians, like who the trial still needs? Reply with your note, or 2 to skip.";
+  var NOTE = "We need 5 more patients over 50 for this trial.";
   var STEPS = [2, 4, 7, 14, 30];                        // days between check-ins
   var WHEN = ["in 2 days", "in 4 days", "in a week", "in 2 weeks", "in about a month"];
   var GAP = ["2 days", "4 days", "a week", "2 weeks", "a month"];
 
-  var state, step, reported, posted, timer, run = 0;
+  var state, step, reported, posted, waitingNote, timer, run = 0;
 
   function bubble(kind, text) {
     var node = el("p", { class: "bubble " + kind + " is-fresh", text: text });
@@ -80,16 +86,31 @@
     if (message) cadenceNote.textContent = message;
   }
 
-  function postExample() {
+  /* The physician has confirmed. The trial now waits for the team, exactly as on the real site. */
+  function holdForReview(note) {
     posted = true;
+    waitingNote = note;
     feedEmpty.hidden = true;
+    feed.textContent = "";
+    reviewText.textContent = NAME + " reported " + LABEL + " as open at " + PLACE + ". Nothing shows on the site until a person on the team has checked it.";
+    reviewNote.textContent = note ? "Their note: “" + note + "”" : "";
+    reviewNote.hidden = !note;
+    review.hidden = false;
+  }
+
+  /* The team approves: the alert goes live and the physician is told. */
+  function postExample() {
+    review.hidden = true;
     feed.textContent = "";
     feed.appendChild(TU.alertCard({
       id: "example", physician_display: NAME, institution: PLACE, acronym: STUDY,
       title: "Example Study Title", nct_id: NCT, phase: "Phase 2", conditions: "Example cancer type",
-      ctgov_status: "Recruiting", site_listed: 0, source: "text", created_at: new Date().toISOString()
+      ctgov_status: "Recruiting", site_listed: 0, source: "text", note: waitingNote || null,
+      created_at: new Date().toISOString()
     }, { example: true, open: true, fresh: true }));
+    bubble("them", "Good news, " + NAME + ": " + STUDY + " (" + NCT + ") is now live on " + app + " as open at " + PLACE + ". Thank you!");
   }
+  approve.addEventListener("click", postExample);
 
   /* ---- the conversation, one state at a time ---- */
   function askYesNo() {
@@ -114,14 +135,12 @@
     setChoices([
       {
         label: "1 (yes)", run: function () {
-          var lead = posted
-            ? "You've already shared " + LABEL + ", so it's on the board. Thank you!"
-            : "Posted, thank you! " + LABEL + " now shows as open at " + PLACE + ".";
-          reported += 1;
-          say("1", lead + " Any other new trials? " + ASK, function () {
-            if (!posted) postExample();
-            askYesNo();
-          });
+          if (posted) {
+            reported += 1;
+            say("1", "You've already shared " + LABEL + ", so we have it. Thank you! Any other new trials? " + ASK, askYesNo);
+            return;
+          }
+          say("1", "Thank you! " + LABEL + " it is. " + ASK_NOTE, askNote);
         }
       },
       {
@@ -140,6 +159,23 @@
           });
         }
       }
+    ]);
+  }
+
+  /* Confirmed: an optional note for other physicians, then it goes to the team. */
+  function askNote() {
+    state = "note";
+    function saved(text, note) {
+      reported += 1;
+      say(text, (note ? "Note added. " : "Got it. ") + LABEL + " is with our team for a quick check, then it shows as open at " +
+        PLACE + ". Any other new trials? " + ASK, function () {
+        holdForReview(note);
+        askYesNo();
+      });
+    }
+    setChoices([
+      { label: "“" + NOTE + "”", run: function () { saved(NOTE, NOTE); } },
+      { label: "2 (skip)", run: function () { saved("2", ""); } }
     ]);
   }
 
@@ -173,9 +209,10 @@
   function start() {
     run += 1;
     window.clearTimeout(timer);
-    step = 0; reported = 0; posted = false;
+    step = 0; reported = 0; posted = false; waitingNote = "";
     thread.textContent = "";
     feed.textContent = "";
+    review.hidden = true;
     feedEmpty.hidden = false;
     showCadence("A new physician starts at every 2 days. Each “no” stretches the gap. A reported trial brings it back.");
     note("Today");

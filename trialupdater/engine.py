@@ -3,9 +3,13 @@
 One check-in runs like this:
 
   IDLE ──check-in sent──▶ AWAIT_YN ──"1"/yes──▶ AWAIT_TRIAL ──name / NCT / screenshot──▶
-  AWAIT_CONFIRM ──"1"──▶ alert posted ──▶ AWAIT_MORE ──"2"/no──▶ IDLE
+  AWAIT_CONFIRM ──"1"──▶ AWAIT_NOTE ──note, or "2" to skip──▶ alert saved ──▶
+  AWAIT_MORE ──"2"/no──▶ IDLE
 
 A physician can also text in unprompted at any time; that starts at AWAIT_TRIAL.
+
+A saved alert waits for a person on the team to approve it before the public
+site shows it (see review_alert), unless REQUIRE_APPROVAL is switched off.
 """
 import re
 import sqlite3
@@ -17,8 +21,8 @@ from . import config, ctgov, db, messaging, vision
 
 _lock = threading.RLock()
 
-IDLE, AWAIT_YN, AWAIT_TRIAL, AWAIT_CONFIRM, AWAIT_MORE = (
-    "IDLE", "AWAIT_YN", "AWAIT_TRIAL", "AWAIT_CONFIRM", "AWAIT_MORE",
+IDLE, AWAIT_YN, AWAIT_TRIAL, AWAIT_CONFIRM, AWAIT_NOTE, AWAIT_MORE = (
+    "IDLE", "AWAIT_YN", "AWAIT_TRIAL", "AWAIT_CONFIRM", "AWAIT_NOTE", "AWAIT_MORE",
 )
 
 STATE_LABELS = {
@@ -26,6 +30,7 @@ STATE_LABELS = {
     AWAIT_YN: "Asked: any new trials?",
     AWAIT_TRIAL: "Waiting for the trial name",
     AWAIT_CONFIRM: "Waiting for them to confirm the match",
+    AWAIT_NOTE: "Asked: add a note?",
     AWAIT_MORE: "Asked: any more trials?",
 }
 
@@ -37,6 +42,8 @@ SKIP_WORDS = {"skip", "pass"}
 HELP_WORDS = {"help", "info", "?"}
 
 ASK_YN = "Reply 1 for YES or 2 for NO."
+ASK_NOTE = ("Want to add a short note for other physicians, like who the trial still needs? "
+            "Reply with your note, or 2 to skip.")
 
 
 # ---- small helpers --------------------------------------------------------
@@ -162,6 +169,8 @@ def _when(days):
 # ---- outreach -------------------------------------------------------------
 
 def can_message(physician):
+    if physician.get("enroll_status", "approved") != "approved":
+        return False, "This sign-up is waiting for the team's approval."
     if not physician["consent_at"]:
         return False, "No consent recorded yet for this physician."
     if physician["opted_out"]:
@@ -208,6 +217,7 @@ def run_due_outreach(limit=25):
     due = db.query(
         """SELECT id FROM physicians
            WHERE active = 1 AND opted_out = 0 AND consent_at IS NOT NULL AND state = 'IDLE'
+             AND enroll_status = 'approved'
              AND next_outreach_at IS NOT NULL AND next_outreach_at <= ?
            ORDER BY next_outreach_at LIMIT ?""",
         (db.now_iso(), limit),
@@ -229,41 +239,105 @@ def expire_stale():
             physician = db.get_physician(row["id"])
             if physician and physician["state"] != IDLE:
                 data = physician["state_data"]
+                # They confirmed a study but never answered the note question: save it as is.
+                _save_confirmed(physician, data, "sms")
                 _close(physician, data, "yes" if data.get("reported") else "silent")
     return len(stale)
 
 
 # ---- posting alerts -------------------------------------------------------
 
-def post_alert(physician, candidate, source, channel):
-    """Publish 'Dr. X wants to let you know that Study Y is open at Z'. Returns (id, is_new)."""
+def clean_note(text):
+    """Tidy a physician's note: one line, no stray spaces, capped in length."""
+    note = re.sub(r"\s+", " ", text or "").strip()
+    return note[:config.NOTE_MAX_CHARS].rstrip() or None
+
+
+def post_alert(physician, candidate, source, channel, note=None, approved=None):
+    """Save 'Dr. X wants to let you know that Study Y is open at Z'. Returns (id, is_new).
+
+    The alert waits for the team's approval before the public site shows it,
+    unless approval is switched off or `approved` is True (a person on the
+    team posting it by hand).
+    """
     if not candidate.get("nct_id"):
         raise ValueError("An alert needs a ClinicalTrials.gov record")
+    if approved is None:
+        approved = not config.REQUIRE_APPROVAL
+    status = "approved" if approved else "pending"
     site_listed = candidate.get("site_listed")
+    now = db.now_iso()
     try:
         alert_id = db.execute(
             """INSERT INTO alerts (physician_id, nct_id, title, acronym, phase, conditions, sponsor,
                                    ctgov_status, site_listed, site_status, institution,
-                                   physician_display, source, channel, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   physician_display, source, channel, created_at, status, note,
+                                   registry_updated, reviewed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (physician["id"], candidate["nct_id"], candidate.get("title") or candidate["nct_id"],
              candidate.get("acronym"), candidate.get("phase"),
              "; ".join(candidate.get("conditions") or []), candidate.get("sponsor"),
              candidate.get("ctgov_status"),
              None if site_listed is None else int(bool(site_listed)),
              candidate.get("site_status"), physician["institution"], physician["display_name"],
-             source, channel, db.now_iso()),
+             source, channel, now, status, clean_note(note), candidate.get("registry_updated"),
+             now if approved else None),
         )
-        # A physician's word replaces the same study's entry from that center's list.
-        db.execute("DELETE FROM alerts WHERE physician_id IS NULL AND nct_id = ? "
-                   "AND institution = ?", (candidate["nct_id"], physician["institution"]))
-        return alert_id, True
     except sqlite3.IntegrityError:
         existing = db.one(
-            "SELECT id FROM alerts WHERE physician_id = ? AND nct_id = ?",
+            "SELECT id, status FROM alerts WHERE physician_id = ? AND nct_id = ?",
             (physician["id"], candidate["nct_id"]),
         )
+        if existing and existing["status"] == "rejected":
+            # Turned down before and reported again: give the team a fresh look.
+            db.execute("UPDATE alerts SET status = ?, note = ?, created_at = ?, reviewed_at = ? "
+                       "WHERE id = ?", (status, clean_note(note), now, now if approved else None,
+                                        existing["id"]))
+            if approved:
+                _replace_list_entry(candidate["nct_id"], physician["institution"])
+            return existing["id"], True
         return (existing["id"] if existing else None), False
+    if approved:
+        _replace_list_entry(candidate["nct_id"], physician["institution"])
+    return alert_id, True
+
+
+def _replace_list_entry(nct_id, institution):
+    """A physician's word replaces the same study's entry from that center's list."""
+    db.execute("DELETE FROM alerts WHERE physician_id IS NULL AND nct_id = ? AND institution = ?",
+               (nct_id, institution))
+
+
+def already_shared(physician, nct_id):
+    row = db.one("SELECT id FROM alerts WHERE physician_id = ? AND nct_id = ? "
+                 "AND status != 'rejected'", (physician["id"], nct_id))
+    return bool(row)
+
+
+def review_alert(alert_id, approve):
+    """The team's check on a reported trial. Returns (ok, detail)."""
+    alert = db.one("SELECT * FROM alerts WHERE id = ?", (alert_id,))
+    if not alert:
+        return False, "That alert is gone."
+    if alert["status"] != "pending":
+        return False, "That alert has already been checked."
+    if not approve:
+        db.execute("UPDATE alerts SET status = 'rejected', reviewed_at = ? WHERE id = ?",
+                   (db.now_iso(), alert_id))
+        return True, "Turned down. It will not show on the site."
+    db.execute("UPDATE alerts SET status = 'approved', reviewed_at = ? WHERE id = ?",
+               (db.now_iso(), alert_id))
+    _replace_list_entry(alert["nct_id"], alert["institution"])
+    # Tell the physician it is live, on the channel they used, if we are able to text them.
+    physician = db.get_physician(alert["physician_id"]) if alert["physician_id"] else None
+    channel = alert["channel"]
+    if physician and can_message(physician)[0] and (
+            channel == "sim" or (channel == "sms" and config.twilio_configured())):
+        name = alert["acronym"] or alert["nct_id"]
+        _reply(physician, f"Good news, {physician['display_name']}: {name} ({alert['nct_id']}) is "
+                          f"now live on {config.APP_NAME} as open at {alert['institution']}. "
+                          "Thank you!", channel)
+    return True, "Approved. It is live on the site."
 
 
 # ---- inbound messages -----------------------------------------------------
@@ -285,6 +359,7 @@ def handle_inbound(physician_id, body, channel, media_file=None, media_type=None
 
         word = re.sub(r"[^a-z?]", "", body.lower())
         if word in STOP_WORDS:
+            _save_confirmed(physician, dict(physician["state_data"] or {}), channel)
             db.update_physician(physician_id, opted_out=1)
             db.set_state(physician_id, IDLE, {})
             if channel == "sim":     # for real SMS the carrier sends the opt-out notice itself
@@ -309,7 +384,10 @@ def handle_inbound(physician_id, body, channel, media_file=None, media_type=None
         data.setdefault("misses", 0)
 
         if media_file:
+            _save_confirmed(physician, data, channel)   # a picture is the next trial, not a note
             _handle_media(physician, data, body, media_file, media_type, channel, message_id)
+        elif state == AWAIT_NOTE:
+            _handle_note(physician, data, body, channel)
         elif state == AWAIT_CONFIRM:
             _handle_confirm(physician, data, body, channel, message_id)
         elif state == AWAIT_TRIAL:
@@ -412,16 +490,52 @@ def _handle_confirm(physician, data, body, channel, message_id):
         return
 
     candidate = candidates[choice]
-    _, is_new = post_alert(physician, candidate, data.get("source", "text"), channel)
     data["candidates"] = []
-    data["reported"] = data.get("reported", 0) + 1
     data["misses"] = 0
-    if is_new:
-        lead = (f"Posted, thank you! {_label(candidate)} now shows as open at "
-                f"{physician['institution']}.")
+    if already_shared(physician, candidate["nct_id"]):
+        data["reported"] = data.get("reported", 0) + 1
+        _ask_more(physician, data, channel,
+                  f"You've already shared {_label(candidate)}, so we have it. Thank you!")
+        return
+    # Confirmed. Before saving it, offer the chance to add a note for other physicians.
+    data["confirmed"] = candidate
+    data["confirmed_channel"] = channel
+    db.set_state(physician["id"], AWAIT_NOTE, data)
+    _reply(physician, f"Thank you! {_label(candidate)} it is. {ASK_NOTE}", channel)
+
+
+def _save_confirmed(physician, data, channel, note=None):
+    """Save the study the physician confirmed, with their note if they gave one.
+
+    Returns the lead-in for the next message, or None if nothing was waiting.
+    """
+    candidate = data.pop("confirmed", None)
+    channel = data.pop("confirmed_channel", None) or channel
+    if not candidate:
+        return None
+    post_alert(physician, candidate, data.get("source", "text"), channel, note=note)
+    data["reported"] = data.get("reported", 0) + 1
+    place = physician["institution"]
+    if config.REQUIRE_APPROVAL:
+        lead = (f"{_label(candidate)} is with our team for a quick check, then it shows as open "
+                f"at {place}.")
     else:
-        lead = f"You've already shared {_label(candidate)}, so it's on the board. Thank you!"
-    _ask_more(physician, data, channel, lead)
+        lead = f"Posted! {_label(candidate)} now shows as open at {place}."
+    return ("Note added. " if note else "Got it. ") + lead
+
+
+def _handle_note(physician, data, body, channel):
+    """They confirmed a study and were asked for an optional note."""
+    word = body.lower().strip(" .!)")
+    answer, rest = parse_yes_no(body)
+    if answer == "yes" and not rest:
+        _reply(physician, f"Go ahead and text your note (up to {config.NOTE_MAX_CHARS} "
+                          "characters), or reply 2 to skip.", channel)
+        return
+    skipping = word in SKIP_WORDS or (answer == "no" and len(body) <= 12)
+    note = None if skipping else clean_note(body)
+    lead = _save_confirmed(physician, data, channel, note=note)
+    _ask_more(physician, data, channel, lead or "Thank you!")
 
 
 def _ask_more(physician, data, channel, lead):
@@ -539,7 +653,7 @@ def resolve_review(review_id, nct_id=None):
     if not candidate:
         return False, f"{clean} was not found on ClinicalTrials.gov."
     source = "screenshot" if review["reason"] == "screenshot" else "review"
-    _, is_new = post_alert(physician, candidate, source, review["channel"])
+    _, is_new = post_alert(physician, candidate, source, review["channel"], approved=True)
     db.execute("UPDATE reviews SET resolved_at = ?, resolution = ? WHERE id = ?",
                (db.now_iso(), clean, review_id))
     return True, ("Posted " if is_new else "Already on the board: ") + _label(candidate)

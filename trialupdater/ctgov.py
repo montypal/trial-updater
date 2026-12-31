@@ -13,7 +13,7 @@ API = "https://clinicaltrials.gov/api/v2/studies"
 FIELDS = ",".join([
     "NCTId", "BriefTitle", "Acronym", "OverallStatus", "Phase", "Condition",
     "LeadSponsorName", "OrgStudyId", "LocationFacility", "LocationStatus",
-    "LocationCity", "LocationState",
+    "LocationCity", "LocationState", "LastUpdatePostDate",
 ])
 TIMEOUT = 12
 HEADERS = {"User-Agent": "trial-updater/1.0", "Accept": "application/json"}
@@ -105,6 +105,7 @@ def _to_candidate(study, institution):
         "conditions": section.get("conditionsModule", {}).get("conditions", [])[:4],
         "sponsor": section.get("sponsorCollaboratorsModule", {}).get("leadSponsor", {}).get("name"),
         "ctgov_status": status_label(section.get("statusModule", {}).get("overallStatus")),
+        "registry_updated": section.get("statusModule", {}).get("lastUpdatePostDateStruct", {}).get("date"),
         "site_listed": site_listed,
         "site_status": site_status,
     }

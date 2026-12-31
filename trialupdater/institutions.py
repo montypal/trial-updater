@@ -34,6 +34,20 @@ KNOWN = {
 }
 
 
+# The pilot covers Southern California. Centers outside it are recognised (so the
+# registry check still works) but are flagged for the team before anything posts.
+PILOT_REGION = "Southern California"
+PILOT_CENTERS = [
+    "City of Hope", "UC San Diego", "UCLA", "USC", "UC Irvine", "Cedars-Sinai",
+    "Loma Linda University", "Scripps", "Hoag",
+]
+
+
+def in_pilot_region(name):
+    """True if this center is one of the pilot's Southern California centers."""
+    return canonical(name) in PILOT_CENTERS
+
+
 def normalize(text):
     """Lowercase, drop punctuation, squeeze spaces: 'Cedars-Sinai, LA' -> 'cedars sinai la'."""
     text = (text or "").lower().replace("&", " and ")

@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS physicians (
     next_outreach_at TEXT,
     last_outreach_at TEXT,
     last_reply_at TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    enroll_status TEXT NOT NULL DEFAULT 'approved',   -- 'pending' until the team approves a web sign-up
+    signup_source TEXT NOT NULL DEFAULT 'team'        -- 'team' (entered by an admin) or 'web'
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -66,6 +68,10 @@ CREATE TABLE IF NOT EXISTS alerts (
     channel TEXT NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'approved',   -- 'pending' (waiting for the team), 'approved', 'rejected'
+    note TEXT,                                 -- the physician's own short note for other physicians
+    registry_updated TEXT,                     -- date ClinicalTrials.gov last updated the record
+    reviewed_at TEXT,
     UNIQUE (physician_id, nct_id)
 );
 
@@ -118,10 +124,21 @@ def _cursor(write=False):
         conn.close()
 
 
+# The columns the very first layout had; used only when rebuilding that old table.
 ALERT_COLUMNS = (
     "id, physician_id, nct_id, title, acronym, phase, conditions, sponsor, ctgov_status, "
     "site_listed, site_status, institution, physician_display, source, channel, hidden, created_at"
 )
+
+# Columns added after the first version: (table, column, definition).
+ADDED_COLUMNS = [
+    ("alerts", "status", "TEXT NOT NULL DEFAULT 'approved'"),
+    ("alerts", "note", "TEXT"),
+    ("alerts", "registry_updated", "TEXT"),
+    ("alerts", "reviewed_at", "TEXT"),
+    ("physicians", "enroll_status", "TEXT NOT NULL DEFAULT 'approved'"),
+    ("physicians", "signup_source", "TEXT NOT NULL DEFAULT 'team'"),
+]
 
 
 def _migrate(conn):
@@ -140,6 +157,10 @@ def _migrate(conn):
             "DROP TABLE alerts_old;"
             "COMMIT;"
         )
+    for table, column, definition in ADDED_COLUMNS:
+        have = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     # List entries used to carry an older label; keep them in step with the current one.
     conn.execute("UPDATE alerts SET physician_display = 'Center trial list' "
                  "WHERE physician_id IS NULL AND physician_display = 'TrialTree list'")
@@ -241,18 +262,18 @@ def list_messages(physician_id, after_id=0, limit=200):
 
 PUBLIC_ALERT_COLUMNS = (
     "id, nct_id, title, acronym, phase, conditions, sponsor, ctgov_status, site_listed, "
-    "site_status, institution, physician_display, source, created_at"
+    "site_status, institution, physician_display, source, created_at, note, registry_updated"
 )
 
 
 def list_public_alerts(after_id=0, limit=1000):
     """What the public feed shows. Never includes phone numbers or message text.
 
-    Alerts a physician confirmed come first, newest first; entries taken from a
-    center's trial list follow.
+    Only alerts the team has approved. Alerts a physician confirmed come first,
+    newest first; entries taken from a center's trial list follow.
     """
     return query(
-        f"SELECT {PUBLIC_ALERT_COLUMNS} FROM alerts WHERE hidden = 0 AND id > ? "
+        f"SELECT {PUBLIC_ALERT_COLUMNS} FROM alerts WHERE hidden = 0 AND status = 'approved' AND id > ? "
         "ORDER BY (physician_id IS NULL), id DESC LIMIT ?",
         (after_id, limit),
     )

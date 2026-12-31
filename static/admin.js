@@ -1,4 +1,5 @@
-/* Admin area: enroll physicians, run the simulated phone, manage alerts. */
+/* Admin area: approve sign-ups and reported trials, enroll physicians, run the
+   simulated phone, manage alerts. */
 (function () {
   "use strict";
   var el = TU.el;
@@ -69,17 +70,102 @@
   });
 
   // ---- rendering ----------------------------------------------------------
+  /* Physicians the team has approved, sign-ups still waiting, and the same split for alerts. */
+  function enrolled() { return state.physicians.filter(function (p) { return p.enroll_status === "approved"; }); }
+  function signups() { return state.physicians.filter(function (p) { return p.enroll_status !== "approved"; }); }
+  function pendingAlerts() { return state.alerts.filter(function (a) { return a.status === "pending"; }); }
+  function settledAlerts() { return state.alerts.filter(function (a) { return a.status !== "pending"; }); }
+
   function renderAll() {
     renderBanner();
     renderPhysicians();
+    renderApprovals();
     renderDemoPicker();
     renderDemoFeed();
     renderAlerts();
     renderReviews();
     renderSetup();
-    document.getElementById("count-physicians").textContent = state.physicians.length || "";
-    document.getElementById("count-alerts").textContent = state.alerts.length || "";
+    document.getElementById("count-physicians").textContent = enrolled().length || "";
+    document.getElementById("count-approve").textContent = (pendingAlerts().length + signups().length) || "";
+    document.getElementById("count-alerts").textContent = settledAlerts().length || "";
     document.getElementById("count-review").textContent = state.reviews.length || "";
+  }
+
+  function alertAction(alert, action, extra, done) {
+    var body = { action: action };
+    Object.keys(extra || {}).forEach(function (key) { body[key] = extra[key]; });
+    return api("/admin/api/alerts/" + alert.id, { method: "POST", body: body })
+      .then(function (data) { if (done) toast(done); else if (data.detail) toast(data.detail); refresh(); })
+      .catch(function (error) { toast(error.message, true); refresh(); });
+  }
+
+  function editNote(alert) {
+    var text = window.prompt("Note shown with this alert (leave empty to remove it):", alert.note || "");
+    if (text === null) return;
+    alertAction(alert, "set_note", { note: text }, text.trim() ? "Note saved." : "Note removed.");
+  }
+
+  function outsidePilot(name) {
+    return el("p", { class: "row-flag" },
+      el("strong", { text: "Outside the pilot area. " }),
+      name + " is not one of the " + (state.pilot_region || "pilot") + " centers. Turn this down unless the team has agreed to add it.");
+  }
+
+  // ---- to approve ---------------------------------------------------------
+  function renderApprovals() {
+    var list = document.getElementById("pending-alert-list");
+    list.textContent = "";
+    var waiting = pendingAlerts();
+    document.getElementById("pending-alert-empty").hidden = waiting.length !== 0;
+    waiting.forEach(function (alert) {
+      list.appendChild(el("div", { class: "row row-pending" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, TU.studyName(alert) + " · ",
+            el("a", { href: "https://clinicaltrials.gov/study/" + alert.nct_id, target: "_blank", rel: "noopener", text: alert.nct_id })),
+          el("div", { class: "row-sub", text: alert.title }),
+          el("div", { class: "row-sub", text: alert.physician_display + " · " + alert.institution + " · confirmed " + TU.formatWhen(alert.created_at)
+            + (alert.channel === "sim" ? " · from the demo phone" : " · by text") }),
+          el("div", { class: "row-sub", text: "ClinicalTrials.gov: " + (alert.ctgov_status || "status unknown")
+            + (alert.site_listed ? " · lists this center as a site" : " · does not list this center as a site yet") }),
+          alert.note ? el("p", { class: "row-quote", text: "Note: “" + alert.note + "”" }) : null,
+          alert.in_pilot_region ? null : outsidePilot(alert.institution)),
+        el("div", { class: "row-actions" },
+          el("button", { class: "btn btn-primary btn-small", type: "button", text: "Approve", onclick: function () {
+            if (!alert.in_pilot_region && !window.confirm(alert.institution + " is outside the pilot area. Put this on the site anyway?")) return;
+            alertAction(alert, "approve");
+          } }),
+          el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.note ? "Edit note" : "Add note", onclick: function () { editNote(alert); } }),
+          el("button", { class: "btn btn-danger btn-small", type: "button", text: "Turn down", onclick: function () {
+            if (!window.confirm("Turn this report down? It will not show on the site.")) return;
+            alertAction(alert, "reject", null, "Turned down.");
+          } }))));
+    });
+
+    var signupList = document.getElementById("signup-list");
+    signupList.textContent = "";
+    var people = signups();
+    document.getElementById("signup-empty").hidden = people.length !== 0;
+    people.forEach(function (p) {
+      function act(action, done) {
+        return api("/admin/api/physicians/" + p.id, { method: "POST", body: { action: action } })
+          .then(function () { toast(done); refresh(); }).catch(function (error) { toast(error.message, true); });
+      }
+      signupList.appendChild(el("div", { class: "row row-pending" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title", text: p.first_name + " " + p.last_name }),
+          el("div", { class: "row-sub" }, p.institution + " · ", el("span", { class: "mono", text: p.phone }),
+            " · signed up " + TU.formatWhen(p.created_at)),
+          p.in_pilot_region ? null : outsidePilot(p.institution)),
+        el("div", { class: "row-actions" },
+          el("button", { class: "btn btn-primary btn-small", type: "button", text: "Approve", onclick: function () {
+            if (!p.in_pilot_region && !window.confirm(p.institution + " is outside the pilot area. Approve this sign-up anyway?")) return;
+            act("approve", "Approved. Check-ins can start.");
+          } }),
+          el("button", { class: "btn btn-danger btn-small", type: "button", text: "Decline", onclick: function () {
+            if (!window.confirm("Decline and delete this sign-up from " + p.first_name + " " + p.last_name + "?")) return;
+            act("decline", "Declined.");
+          } }))));
+    });
   }
 
   function renderBanner() {
@@ -129,8 +215,8 @@
   function renderPhysicians() {
     var list = document.getElementById("physician-list");
     list.textContent = "";
-    document.getElementById("physician-empty").hidden = state.physicians.length !== 0;
-    state.physicians.forEach(function (p) {
+    document.getElementById("physician-empty").hidden = enrolled().length !== 0;
+    enrolled().forEach(function (p) {
       var facts = el("dl", { class: "facts" },
         el("div", null, el("dt", { text: "Check-ins" }), el("dd", { text: cadenceText(p) })),
         el("div", null, el("dt", { text: "Next check-in" }), el("dd", { text: nextText(p) })),
@@ -183,8 +269,10 @@
   function renderAlerts() {
     var list = document.getElementById("alert-list");
     list.textContent = "";
-    document.getElementById("alert-empty").hidden = state.alerts.length !== 0;
-    state.alerts.forEach(function (alert) {
+    document.getElementById("alert-empty").hidden = settledAlerts().length !== 0;
+    settledAlerts().forEach(function (alert) {
+      var turnedDown = alert.status === "rejected";
+      var fromPhysician = alert.source !== "center_list";
       function act(action, confirmText) {
         return function () {
           if (confirmText && !window.confirm(confirmText)) return;
@@ -192,14 +280,16 @@
             .then(refresh).catch(function (error) { toast(error.message, true); });
         };
       }
-      list.appendChild(el("div", { class: "row" + (alert.hidden ? " is-hidden" : "") },
+      list.appendChild(el("div", { class: "row" + (alert.hidden || turnedDown ? " is-hidden" : "") },
         el("div", { class: "row-main" },
           el("div", { class: "row-title", text: TU.studyName(alert) + " · " + alert.nct_id }),
           el("div", { class: "row-sub", text: alert.physician_display + " · " + alert.institution + " · " + TU.formatWhen(alert.created_at)
-            + (alert.source === "center_list" ? " · from a center list, no physician" : alert.channel === "sim" ? " · from the demo phone" : " · by text")
-            + (alert.hidden ? " · hidden from the site" : "") })),
+            + (!fromPhysician ? " · from a center list, no physician" : alert.channel === "sim" ? " · from the demo phone" : " · by text")
+            + (turnedDown ? " · turned down, not on the site" : alert.hidden ? " · hidden from the site" : "") }),
+          alert.note ? el("p", { class: "row-quote", text: "Note: “" + alert.note + "”" }) : null),
         el("div", { class: "row-actions" },
-          el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.hidden ? "Show on site" : "Hide", onclick: act(alert.hidden ? "show" : "hide") }),
+          fromPhysician && !turnedDown ? el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.note ? "Edit note" : "Add note", onclick: function () { editNote(alert); } }) : null,
+          turnedDown ? null : el("button", { class: "btn btn-ghost btn-small", type: "button", text: alert.hidden ? "Show on site" : "Hide", onclick: act(alert.hidden ? "show" : "hide") }),
           el("button", { class: "btn btn-danger btn-small", type: "button", text: "Delete", onclick: act("delete", "Delete this alert for good?") }))));
     });
   }
@@ -376,17 +466,17 @@
   var typingNode = null;
 
   function renderDemoPicker() {
-    var known = state.physicians.map(function (p) { return p.id; });
+    var known = enrolled().map(function (p) { return p.id; });
     if (known.indexOf(demo.physicianId) === -1) {
       demo.physicianId = known.length ? known[0] : null;
       demo.lastId = 0;
       thread.textContent = "";
     }
     picker.textContent = "";
-    if (!state.physicians.length) {
+    if (!known.length) {
       picker.appendChild(el("option", { value: "", text: "Enroll a physician first" }));
     }
-    state.physicians.forEach(function (p) {
+    enrolled().forEach(function (p) {
       picker.appendChild(el("option", { value: p.id, text: p.first_name + " " + p.last_name + " · " + p.institution, selected: p.id === demo.physicianId }));
     });
     var none = !demo.physicianId;
@@ -509,19 +599,37 @@
 
   function renderDemoFeed() {
     var list = document.getElementById("demo-feed");
-    // Only alerts a physician confirmed: these sit at the top of the public list.
-    var visible = state.alerts.filter(function (alert) { return !alert.hidden && alert.source !== "center_list"; });
-    var ids = visible.map(function (alert) { return alert.id; });
+    var holding = document.getElementById("demo-pending");
+    // Only what physicians reported: waiting ones on top with an approve button, then what is live.
+    var mine = state.alerts.filter(function (alert) { return alert.source !== "center_list"; });
+    var waiting = mine.filter(function (alert) { return alert.status === "pending"; });
+    var visible = mine.filter(function (alert) { return alert.status === "approved" && !alert.hidden; });
+    var signature = waiting.concat(visible).map(function (alert) { return [alert.id, alert.status, alert.note || ""].join("|"); });
     var before = demo.seenAlertIds;
-    if (before && before.join(",") === ids.join(",")) return;
+    if (before && before.join(",") === signature.join(",")) return;
+    var liveBefore = demo.liveIds;
+
+    holding.textContent = "";
+    waiting.forEach(function (alert) {
+      holding.appendChild(el("div", { class: "review-card" },
+        el("p", { class: "review-label", text: "Waiting for the team's check" }),
+        el("p", { text: alert.physician_display + " reported " + TU.studyName(alert) + " (" + alert.nct_id + ") as open at " + alert.institution + ". It is not on the site yet." }),
+        alert.note ? el("p", { class: "review-note", text: "Their note: “" + alert.note + "”" }) : null,
+        alert.in_pilot_region ? null : outsidePilot(alert.institution),
+        el("div", { class: "btn-row" },
+          el("button", { class: "btn btn-primary btn-small", type: "button", text: "Approve", onclick: function () { alertAction(alert, "approve"); } }),
+          el("button", { class: "btn btn-ghost btn-small", type: "button", text: "Turn down", onclick: function () { alertAction(alert, "reject", null, "Turned down."); } }))));
+    });
+
     list.textContent = "";
     visible.forEach(function (alert, index) {
       // The newest alert shows opened up, so the full sentence is on screen for a recording.
-      var fresh = before !== null && before.indexOf(alert.id) === -1;
+      var fresh = !!liveBefore && liveBefore.indexOf(alert.id) === -1;
       list.appendChild(TU.alertCard(alert, { fresh: fresh, open: fresh || index === 0 }));
     });
-    document.getElementById("demo-feed-empty").hidden = visible.length !== 0;
-    demo.seenAlertIds = ids;
+    document.getElementById("demo-feed-empty").hidden = (visible.length + waiting.length) !== 0;
+    demo.seenAlertIds = signature;
+    demo.liveIds = visible.map(function (alert) { return alert.id; });
   }
 
   // ---- conversation drawer -----------------------------------------------

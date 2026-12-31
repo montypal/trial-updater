@@ -92,25 +92,31 @@ def read_pairs(data):
 
 
 def add_entry(candidate, center):
-    """Store one list entry. Returns True if it is new."""
+    """Store one list entry, or refresh its registry details. Returns True if it is new."""
     confirmed = db.one("SELECT id FROM alerts WHERE physician_id IS NOT NULL AND nct_id = ? "
-                       "AND institution = ?", (candidate["nct_id"], center))
+                       "AND institution = ? AND status = 'approved'", (candidate["nct_id"], center))
     if confirmed:
         return False                 # a physician already told us about this one
     site_listed = candidate.get("site_listed")
-    changed = db.execute_rowcount(
-        """INSERT OR IGNORE INTO alerts (physician_id, nct_id, title, acronym, phase, conditions,
-               sponsor, ctgov_status, site_listed, site_status, institution, physician_display,
-               source, channel, created_at)
-           VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?)""",
-        (candidate["nct_id"], candidate.get("title") or candidate["nct_id"],
-         candidate.get("acronym"), candidate.get("phase"),
-         "; ".join(candidate.get("conditions") or []), candidate.get("sponsor"),
-         candidate.get("ctgov_status"),
-         None if site_listed is None else int(bool(site_listed)),
-         candidate.get("site_status"), center, SENDER, SOURCE, db.now_iso()),
-    )
-    return changed > 0
+    details = (candidate.get("title") or candidate["nct_id"], candidate.get("acronym"),
+               candidate.get("phase"), "; ".join(candidate.get("conditions") or []),
+               candidate.get("sponsor"), candidate.get("ctgov_status"),
+               None if site_listed is None else int(bool(site_listed)),
+               candidate.get("site_status"), candidate.get("registry_updated"))
+    refreshed = db.execute_rowcount(
+        """UPDATE alerts SET title = ?, acronym = ?, phase = ?, conditions = ?, sponsor = ?,
+               ctgov_status = ?, site_listed = ?, site_status = ?, registry_updated = ?
+           WHERE physician_id IS NULL AND nct_id = ? AND institution = ?""",
+        (*details, candidate["nct_id"], center))
+    if refreshed:
+        return False                 # already on the list: its registry details are now current
+    db.execute(
+        """INSERT INTO alerts (physician_id, title, acronym, phase, conditions, sponsor,
+               ctgov_status, site_listed, site_status, registry_updated, nct_id, institution,
+               physician_display, source, channel, created_at, status)
+           VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, 'approved')""",
+        (*details, candidate["nct_id"], center, SENDER, SOURCE, db.now_iso()))
+    return True
 
 
 def _run():

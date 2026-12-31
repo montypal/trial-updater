@@ -48,6 +48,17 @@
     return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
   }
 
+  /* A plain calendar date from the registry ("2026-10-08"), shown the same in every time zone. */
+  function formatDate(day, short) {
+    if (!day) return "";
+    var date = new Date(day + "T00:00:00Z");
+    if (isNaN(date)) return "";
+    var sameYear = date.getUTCFullYear() === new Date().getFullYear();
+    return date.toLocaleDateString([], short && sameYear
+      ? { month: "short", day: "numeric", timeZone: "UTC" }
+      : { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  }
+
   function isRecent(iso, hours) {
     var date = new Date(iso);
     return !isNaN(date) && Date.now() - date.getTime() < hours * 3600 * 1000;
@@ -83,7 +94,9 @@
   /* One alert, laid out like a row in an inbox: who it is from, the subject, when.
      Clicking the row opens the full alert underneath it.
      options: fresh (just arrived), open (start expanded), example (made-up sample,
-     so no registry link), onToggle(id, isOpen). */
+     so no registry link), grouped (the row sits under its cancer type and center, so
+     it does not repeat the center), key (makes ids unique when one alert is shown
+     twice), onToggle(id, isOpen). */
   function alertCard(alert, options) {
     options = options || {};
     var conditions = (alert.conditions || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean);
@@ -91,25 +104,39 @@
     // An entry from a center's trial list has no physician behind it, and must never look as if it had.
     var listed = alert.source === "center_list";
     var unread = !listed && (options.example || isRecent(alert.created_at, 72));
-    var bodyId = "alert-body-" + (options.example ? "example" : alert.id);
+    var bodyId = "alert-body-" + (options.example ? "example" : (options.key || "") + alert.id);
+    var grouped = !!options.grouped;
 
     // A long title is cut short in the row so "is open at ..." still fits; the full title shows when opened.
     var rowName = studyName(alert) || "";
-    if (rowName.length > 58) rowName = rowName.slice(0, 55).replace(/[\s,;:(]+$/, "") + "…";
-    var snippet = alert.acronym ? alert.title : [hasPhase ? alert.phase : "", conditions[0] || ""].filter(Boolean).join(" · ");
+    var room = grouped ? 84 : 58;
+    if (rowName.length > room) rowName = rowName.slice(0, room - 3).replace(/[\s,;:(]+$/, "") + "…";
+    // Under a center heading the phase already sits in the first column of a list row.
+    var phaseInRow = hasPhase && !(grouped && listed);
+    var snippet = alert.acronym ? alert.title : [phaseInRow ? alert.phase : "", conditions[0] || ""].filter(Boolean).join(" · ");
     var subject = el("span", { class: "alert-subject" },
       options.example ? el("span", { class: "tag", text: "Example" }) : null,
       el("strong", { text: rowName }),
-      listed ? " is on its open-trial list" : " is open at " + alert.institution,
+      grouped ? null : (listed ? " is on its open-trial list" : " is open at " + alert.institution),
+      alert.note ? el("span", { class: "note-flag", title: "This alert has a note from the physician", text: "Note" }) : null,
       snippet ? el("span", { class: "alert-snippet", text: " · " + snippet }) : null);
+
+    // Who it is from. Under a center heading a list entry has nobody to name, so it shows the phase.
+    var from = listed ? (grouped ? (hasPhase ? alert.phase : "") : alert.institution) : alert.physician_display;
+    // When. A physician's alert carries the time they confirmed it. A list entry carries
+    // the date ClinicalTrials.gov last updated the record, which is the only real date it has.
+    var when = listed
+      ? el("span", { class: "alert-when", title: alert.registry_updated ? "ClinicalTrials.gov last updated this record on " + formatDate(alert.registry_updated) : null,
+          text: alert.registry_updated ? "CT.gov · " + formatDate(alert.registry_updated, true) : "" })
+      : el("time", { class: "alert-when", datetime: alert.created_at, title: formatWhen(alert.created_at), text: formatShort(alert.created_at) });
 
     var row = el("button", {
       class: "alert-row", type: "button", "aria-expanded": options.open ? "true" : "false", "aria-controls": bodyId
     },
       el("span", { class: "alert-dot", "aria-hidden": "true" }),
-      el("span", { class: "alert-from", text: listed ? alert.institution : alert.physician_display }),
+      el("span", { class: "alert-from", text: from }),
       subject,
-      el("time", { class: "alert-when", datetime: alert.created_at, title: formatWhen(alert.created_at), text: formatShort(alert.created_at) }),
+      when,
       el("span", { class: "alert-caret", "aria-hidden": "true" }));
 
     var chips = el("ul", { class: "chips" });
@@ -130,18 +157,21 @@
         el("strong", { text: alert.institution }),
         "."),
       alert.acronym ? el("p", { class: "alert-title", text: alert.title }) : null,
+      alert.note ? el("blockquote", { class: "alert-note" },
+        el("span", { class: "alert-note-label", text: "Note from " + alert.physician_display }),
+        el("p", { text: alert.note })) : null,
       chips,
       registryLine(alert),
       el("p", {
         class: "alert-meta",
         text: listed
-          ? "From this center's list of open trials, added " + formatWhen(alert.created_at) +
-            ". No physician has confirmed it by text yet."
+          ? "From this center's list of open trials. No physician has confirmed it by text yet." +
+            (alert.registry_updated ? " ClinicalTrials.gov last updated this record on " + formatDate(alert.registry_updated) + "." : "")
           : "Confirmed by text" + (alert.source === "screenshot" ? " (screenshot)" : "") + " on " + formatWhen(alert.created_at)
       }));
 
     var item = el("li", {
-      class: "alert-card" + (listed ? " is-listed" : "") + (unread ? " is-unread" : "") + (options.open ? " is-open" : "") + (options.fresh ? " is-new" : ""),
+      class: "alert-card" + (listed ? " is-listed" : " is-confirmed") + (grouped ? " is-grouped" : "") + (unread ? " is-unread" : "") + (options.open ? " is-open" : "") + (options.fresh ? " is-new" : ""),
       "data-id": alert.id
     }, row, el("div", { class: "alert-body", id: bodyId }, el("div", { class: "alert-body-inner" }, detail)));
 
@@ -155,7 +185,7 @@
   }
 
   window.TU = {
-    el: el, formatWhen: formatWhen, formatDay: formatDay, formatShort: formatShort,
+    el: el, formatWhen: formatWhen, formatDay: formatDay, formatShort: formatShort, formatDate: formatDate,
     alertCard: alertCard, studyName: studyName
   };
 })();

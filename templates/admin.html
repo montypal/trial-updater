@@ -5,7 +5,7 @@
 <section class="wrap admin-head">
   <div>
     <p class="eyebrow">Admin</p>
-    <h1>Physicians, check-ins and alerts</h1>
+    <h1>Sign-ups, check-ins and reported trials</h1>
   </div>
   <form method="post" action="{{ url_for('logout') }}" id="logout-form">
     <button class="btn btn-ghost" type="submit">Sign out</button>
@@ -17,6 +17,7 @@
 
   <div class="tabs" role="tablist" aria-label="Admin sections">
     <button role="tab" id="tab-physicians" aria-controls="panel-physicians" aria-selected="true">Physicians <span class="count" id="count-physicians"></span></button>
+    <button role="tab" id="tab-approve" aria-controls="panel-approve" aria-selected="false" tabindex="-1">To approve <span class="count count-hot" id="count-approve"></span></button>
     <button role="tab" id="tab-demo" aria-controls="panel-demo" aria-selected="false" tabindex="-1">Live demo</button>
     <button role="tab" id="tab-alerts" aria-controls="panel-alerts" aria-selected="false" tabindex="-1">Alerts <span class="count" id="count-alerts"></span></button>
     <button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" tabindex="-1">Needs review <span class="count count-hot" id="count-review"></span></button>
@@ -28,7 +29,7 @@
     <div class="admin-grid">
       <form class="card form-card" id="add-form" autocomplete="off">
         <h2>Enroll a physician</h2>
-        <p class="muted">Steps 1 and 2: they agree, then their number goes in.</p>
+        <p class="muted">For a physician who agreed in person or by email. Physicians can also sign up themselves on the <a href="{{ url_for('join') }}" target="_blank" rel="noopener">sign-up page</a>; those wait under To approve.</p>
         <div class="field-row">
           <div class="field"><label for="f-first">First name</label><input id="f-first" name="first_name" required maxlength="60"></div>
           <div class="field"><label for="f-last">Last name</label><input id="f-last" name="last_name" required maxlength="60"></div>
@@ -90,6 +91,22 @@
     </div>
   </section>
 
+  <!-- To approve -->
+  <section role="tabpanel" id="panel-approve" aria-labelledby="tab-approve" hidden>
+    <div class="card">
+      <h2>Reported trials</h2>
+      <p class="muted">A physician confirmed each of these by text. Check the study and the center, then approve it to put it on the site. The physician gets a text when it goes live.</p>
+      <div id="pending-alert-list" class="admin-list"></div>
+      <div id="pending-alert-empty" class="empty empty-small" hidden><h3>All clear</h3><p>No reported trials are waiting.</p></div>
+    </div>
+    <div class="card card-gap">
+      <h2>Physician sign-ups</h2>
+      <p class="muted">People who signed up on the public page. Nobody gets a text until you approve them.</p>
+      <div id="signup-list" class="admin-list"></div>
+      <div id="signup-empty" class="empty empty-small" hidden><h3>All clear</h3><p>No sign-ups are waiting.</p></div>
+    </div>
+  </section>
+
   <!-- Live demo -->
   <section role="tabpanel" id="panel-demo" aria-labelledby="tab-demo" hidden>
     <div class="demo-grid">
@@ -130,16 +147,17 @@
             <button class="btn btn-ghost" type="button" id="demo-reset">Start over</button>
             <button class="btn btn-ghost" type="button" id="demo-present" aria-pressed="false">Presentation view</button>
           </div>
-          <p class="hint">A simulated phone. It runs the real conversation and really posts alerts, but no text message is sent to anyone. Presentation view hides everything else for screen recording.</p>
+          <p class="hint">A simulated phone. It runs the real conversation and really saves what is reported, but no text message is sent to anyone. Presentation view hides everything else for screen recording.</p>
         </div>
         <div class="demo-feed-head">
-          <h2>What the public site shows</h2>
+          <h2>From the phone to the site</h2>
           <a class="text-link" href="{{ url_for('feed') }}" target="_blank" rel="noopener">Open the site</a>
         </div>
+        <div id="demo-pending" class="demo-pending"></div>
         <ol id="demo-feed" class="feed feed-compact"></ol>
         <div id="demo-feed-empty" class="empty empty-small" hidden>
           <h3>No alerts yet</h3>
-          <p>Send a check-in, answer as the physician, and the alert lands here.</p>
+          <p>Send a check-in and answer as the physician. The trial lands here for your approval, then goes on the site.</p>
         </div>
       </div>
     </div>
@@ -150,7 +168,7 @@
     <div class="card">
       <h2>All alerts</h2>
       <div id="alert-list" class="admin-list"></div>
-      <div id="alert-empty" class="empty empty-small" hidden><h3>No alerts yet</h3><p>Alerts appear when a physician confirms a trial by text.</p></div>
+      <div id="alert-empty" class="empty empty-small" hidden><h3>No alerts yet</h3><p>Alerts appear here once a reported trial has been approved.</p></div>
     </div>
   </section>
 

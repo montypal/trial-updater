@@ -83,6 +83,13 @@ VISION_MODEL = os.environ.get("VISION_MODEL", "claude-opus-5-6")
 TRIALTREE_URL = os.environ.get(
     "TRIALTREE_URL", "https://trialtreetest-production.up.railway.app/api/tree")
 
+# A person on the team checks every trial a physician reports before it shows on the
+# public site. Turning this off posts confirmed trials straight away.
+REQUIRE_APPROVAL = _flag("REQUIRE_APPROVAL", True)
+
+# The longest note a physician can attach to a trial.
+NOTE_MAX_CHARS = 280
+
 # When check-in texts may go out.
 TIMEZONE = os.environ.get("TIMEZONE", "America/Los_Angeles")
 SEND_START_HOUR = int(os.environ.get("SEND_START_HOUR", "9"))

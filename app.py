@@ -1,5 +1,6 @@
 """Trial Updater web app. Run with:  python app.py"""
 import hmac
+import json
 import logging
 import os
 import time
@@ -10,7 +11,8 @@ from flask import (Flask, Response, abort, jsonify, redirect, render_template, r
                    session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from trialupdater import centerlists, config, db, engine, institutions, messaging, worker
+from trialupdater import (cancertypes, centerlists, config, db, engine, institutions,
+                          messaging, worker)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("trialupdater")
@@ -30,6 +32,9 @@ TWILIO_ERROR_HINTS = {
 }
 
 _failed_logins = {}
+_signup_tries = {}
+SIGNUPS_PER_HOUR = 5          # per visitor address
+MAX_WAITING_SIGNUPS = 200     # stop accepting more until the team clears the queue
 
 
 def create_app():
@@ -69,16 +74,66 @@ def create_app():
 
     @app.get("/")
     def feed():
-        return render_template("feed.html", centers=_centers_with_alerts())
+        return render_template("feed.html", centers=_centers_with_alerts(),
+                               cancer_types=cancertypes.names(), hero=_hero_photo())
 
     @app.get("/how-it-works")
     def how():
         return render_template("how.html")
 
+    @app.get("/about")
+    def about():
+        return render_template("about.html", region=institutions.PILOT_REGION,
+                               centers=institutions.PILOT_CENTERS)
+
+    @app.get("/join")
+    def join():
+        return render_template("join.html", centers=institutions.PILOT_CENTERS,
+                               region=institutions.PILOT_REGION)
+
+    @app.post("/api/join")
+    def api_join():
+        """A physician signs up on their own. Nothing is texted until the team approves."""
+        if request.headers.get(CSRF_HEADER) != CSRF_VALUE:
+            return jsonify({"error": "Request blocked."}), 403
+        data = request.get_json(silent=True) or {}
+        thanks = {"ok": True}
+        if str(data.get("website") or "").strip():
+            return jsonify(thanks)   # a field people never see was filled in: a bot
+        ip = request.remote_addr or "?"
+        recent = [t for t in _signup_tries.get(ip, []) if time.time() - t < 3600]
+        if len(recent) >= SIGNUPS_PER_HOUR:
+            return jsonify({"error": "Too many sign-ups from here. Please try again in an hour."}), 429
+        fields, error = _validate_physician(data)
+        if error:
+            return jsonify({"error": error.replace("the physician's", "your")}), 400
+        if not data.get("consent"):
+            return jsonify({"error": "Please tick the box to agree before signing up."}), 400
+        recent.append(time.time())
+        _signup_tries[ip] = recent
+        waiting = db.one("SELECT COUNT(*) AS n FROM physicians WHERE enroll_status = 'pending'")
+        if waiting["n"] >= MAX_WAITING_SIGNUPS:
+            return jsonify({"error": "Sign-ups are paused for the moment. Please try again later."}), 503
+        if db.get_physician_by_phone(fields["phone"]):
+            return jsonify(thanks)   # same answer either way, so nobody can test whose number is here
+        now = db.now_iso()
+        db.execute(
+            """INSERT INTO physicians (first_name, last_name, institution, phone, consent_at,
+                   consent_method, cadence_mode, fixed_interval_days, state_updated_at, created_at,
+                   enroll_status, signup_source)
+               VALUES (?, ?, ?, ?, ?, 'web sign-up', 'adaptive', 14, ?, ?, 'pending', 'web')""",
+            (fields["first_name"], fields["last_name"], fields["institution"], fields["phone"],
+             now, now, now),
+        )
+        return jsonify(thanks)
+
     @app.get("/api/alerts")
     def api_alerts():
         after = request.args.get("after", default=0, type=int)
-        return jsonify({"alerts": db.list_public_alerts(after_id=after)})
+        alerts = db.list_public_alerts(after_id=after)
+        for alert in alerts:
+            alert["cancer_types"] = cancertypes.classify(alert["conditions"], alert["title"])
+        return jsonify({"alerts": alerts})
 
     @app.get("/healthz")
     def healthz():
@@ -99,7 +154,7 @@ def create_app():
         params = request.form.to_dict()
         phone = messaging.normalize_phone(params.get("From", ""))
         physician = db.get_physician_by_phone(phone) if phone else None
-        if not physician:
+        if not physician or physician["enroll_status"] != "approved":
             log.info("Ignored a text from a number that is not enrolled")
             return Response(EMPTY_TWIML, mimetype="text/xml")
         sid = params.get("MessageSid")
@@ -193,9 +248,14 @@ def create_app():
             "WHERE m.status = 'failed' AND m.direction = 'out' ORDER BY m.id DESC LIMIT 5")
         for item in failed:
             item["physician_name"] = names.get(item["physician_id"], "")
+        alerts = db.list_all_alerts()
+        for alert in alerts:
+            alert["in_pilot_region"] = institutions.in_pilot_region(alert["institution"])
         return jsonify({
             "physicians": physicians,
-            "alerts": db.list_all_alerts(),
+            "alerts": alerts,
+            "pilot_region": institutions.PILOT_REGION,
+            "require_approval": config.REQUIRE_APPROVAL,
             "reviews": reviews,
             "failed": failed,
             "center_list": centerlists.status(),
@@ -245,8 +305,13 @@ def create_app():
         if not physician:
             return jsonify({"error": "Physician not found."}), 404
         data = request.get_json(silent=True) or {}
-        if data.get("action") == "delete":
+        if data.get("action") in ("delete", "decline"):
             db.execute("DELETE FROM physicians WHERE id = ?", (physician_id,))
+            return jsonify({"ok": True})
+        if data.get("action") == "approve":
+            # A web sign-up the team has checked: check-ins can start.
+            db.update_physician(physician_id, enroll_status="approved",
+                                next_outreach_at=db.now_iso())
             return jsonify({"ok": True})
         if data.get("action") == "set_active":
             db.update_physician(physician_id, active=1 if data.get("active") else 0)
@@ -322,8 +387,16 @@ def create_app():
     @app.post("/admin/api/alerts/<int:alert_id>")
     @admin_required
     def update_alert(alert_id):
-        action = (request.get_json(silent=True) or {}).get("action")
-        if action == "hide":
+        data = request.get_json(silent=True) or {}
+        action = data.get("action")
+        if action in ("approve", "reject"):
+            ok, detail = engine.review_alert(alert_id, action == "approve")
+            return jsonify({"ok": ok, "detail": detail}), (200 if ok else 400)
+        if action == "set_note":
+            # The team can tidy or remove a physician's note before or after it is live.
+            db.execute("UPDATE alerts SET note = ? WHERE id = ? AND physician_id IS NOT NULL",
+                       (engine.clean_note(str(data.get("note") or "")), alert_id))
+        elif action == "hide":
             db.execute("UPDATE alerts SET hidden = 1 WHERE id = ?", (alert_id,))
         elif action == "show":
             db.execute("UPDATE alerts SET hidden = 0 WHERE id = ?", (alert_id,))
@@ -390,7 +463,7 @@ def _process_sms(physician_id, params):
 
 def _centers_with_alerts():
     rows = db.query("SELECT DISTINCT institution FROM alerts WHERE hidden = 0 "
-                    "ORDER BY institution COLLATE NOCASE")
+                    "AND status = 'approved' ORDER BY institution COLLATE NOCASE")
     return [row["institution"] for row in rows]
 
 
@@ -421,6 +494,29 @@ def _validate_physician(data):
     }, None
 
 
+def _hero_photo():
+    """The landing-page photograph, if one has been added.
+
+    It is described by static/hero.json (file, alt, credit, credit_url, width, height) so
+    the credit line always travels with the picture. With no file, the page has no photo.
+    """
+    try:
+        with open(os.path.join(app_static_dir(), "hero.json"), encoding="utf-8") as handle:
+            hero = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    name = str(hero.get("file") or "")
+    if not name or "/" in name or "\\" in name or not os.path.isfile(os.path.join(app_static_dir(), name)):
+        return None
+    if not hero.get("alt") or not hero.get("credit"):
+        return None
+    return hero
+
+
+def app_static_dir():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
 def _physician_view(physician, alert_count):
     allowed, why = engine.can_message(physician)
     return {
@@ -445,6 +541,10 @@ def _physician_view(physician, alert_count):
         "alert_count": alert_count,
         "can_message": allowed,
         "cannot_message_reason": why,
+        "enroll_status": physician["enroll_status"],
+        "signup_source": physician["signup_source"],
+        "created_at": physician["created_at"],
+        "in_pilot_region": institutions.in_pilot_region(physician["institution"]),
     }
 
 
