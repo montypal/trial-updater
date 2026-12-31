@@ -95,7 +95,7 @@ A brand-new alert list is empty until physicians start texting. To show what a f
 
 The **Live demo** tab in the admin is a simulated phone. It runs the real conversation against the real ClinicalTrials.gov and really saves what is reported, but sends no text to anyone. The report appears next to the phone with an Approve button, then as it looks on the site. "Presentation view" hides everything except the phone and that panel, for screen recording.
 
-**Landing photo (optional).** If `static/hero.json` names a picture in `static/` along with its `alt` text and `credit` (and optionally `credit_url`, `width`, `height`), the front page shows it with the credit line. Without that file the page has no photo.
+**Landing photo (optional).** If `static/hero.json` names a picture in `static/` along with its `alt` text (and optionally `credit`, `credit_url`, `width`, `height`), the front page shows it, with the credit line when one is given. Without that file the page has no photo.
 
 ## How AI is used
 

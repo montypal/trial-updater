@@ -498,7 +498,7 @@ def _hero_photo():
     """The landing-page photograph, if one has been added.
 
     It is described by static/hero.json (file, alt, credit, credit_url, width, height) so
-    the credit line always travels with the picture. With no file, the page has no photo.
+    the alt text and any credit line travel with the picture. With no file, the page has no photo.
     """
     try:
         with open(os.path.join(app_static_dir(), "hero.json"), encoding="utf-8") as handle:
@@ -508,7 +508,7 @@ def _hero_photo():
     name = str(hero.get("file") or "")
     if not name or "/" in name or "\\" in name or not os.path.isfile(os.path.join(app_static_dir(), name)):
         return None
-    if not hero.get("alt") or not hero.get("credit"):
+    if not hero.get("alt"):
         return None
     return hero
 

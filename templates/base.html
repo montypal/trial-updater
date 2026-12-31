@@ -7,7 +7,7 @@
   <meta name="description" content="{{ app_name }} asks physicians by text which clinical trials just opened, matches each one to ClinicalTrials.gov and posts it here.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
 </head>
@@ -20,11 +20,9 @@
           <path class="mark-bubble" d="M7 6h26a5 5 0 0 1 5 5v15a5 5 0 0 1-5 5H19l-8.5 6.5V31H7a5 5 0 0 1-5-5V11a5 5 0 0 1 5-5z"/>
           <path class="mark-pulse" d="M8 19h6l3-7 5 13 3-6h7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="brand-text">
-          <span class="brand-name">{{ app_name }}</span>
-          <span class="brand-tag">Open trials, straight from the physicians running them</span>
-        </span>
+        <span class="brand-name">{{ app_name }}</span>
       </a>
+      {% block header_search %}{% endblock %}
       <nav class="site-nav" aria-label="Main">
         <a href="{{ url_for('feed') }}" {% if request.endpoint == 'feed' %}aria-current="page"{% endif %}>Open trials</a>
         <a href="{{ url_for('how') }}" {% if request.endpoint == 'how' %}aria-current="page"{% endif %}>How it works</a>

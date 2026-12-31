@@ -1,16 +1,18 @@
 /* Public trial list: loads alerts, then checks every few seconds for new ones.
-   Two ways to look at it: grouped by cancer type and center, or newest first. */
+   The labels on the left narrow it to one cancer type or one center. The rows can
+   be grouped by cancer type and center, or shown newest first. */
 (function () {
   "use strict";
   var el = TU.el;
   var groups = document.getElementById("feed-groups");
   var list = document.getElementById("feed");
-  var jump = document.getElementById("type-jump");
+  var railTypes = document.getElementById("rail-types");
+  var railCenters = document.getElementById("rail-centers");
+  var title = document.getElementById("inbox-title");
   var empty = document.getElementById("feed-empty");
   var nomatch = document.getElementById("feed-nomatch");
   var foot = document.getElementById("feed-foot");
   var search = document.getElementById("feed-search");
-  var center = document.getElementById("feed-center");
   var summary = document.getElementById("feed-summary");
   var checked = document.getElementById("feed-checked");
   var liveDot = document.getElementById("feed-live-dot");
@@ -25,14 +27,26 @@
   var newestId = 0;
   var firstLoad = true;
   var view = "type";
+  var typeFilter = "";       // "" means every cancer type
+  var centerFilter = "";     // "" means every center
+  var OTHER = "Other or several cancer types";
   try { if (window.localStorage.getItem("tu-view") === "new") view = "new"; } catch (e) { /* private mode */ }
 
   function plural(count, word) { return count + " " + word + (count === 1 ? "" : "s"); }
   function slug(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
   function isListed(alert) { return alert.source === "center_list"; }
 
-  function matches(alert) {
-    if (center.value && alert.institution !== center.value) return false;
+  function typesOf(alert) { return alert.cancer_types && alert.cancer_types.length ? alert.cancer_types : [OTHER]; }
+  function typeOk(alert) { return !typeFilter || typesOf(alert).indexOf(typeFilter) !== -1; }
+  function centerOk(alert) { return !centerFilter || alert.institution === centerFilter; }
+  function trialCount(items) {
+    // One study open at three centers is three rows but one trial.
+    var studies = {};
+    items.forEach(function (a) { studies[a.nct_id] = true; });
+    return Object.keys(studies).length;
+  }
+
+  function matchesSearch(alert) {
     var words = search.value.trim().toLowerCase();
     if (!words) return true;
     var haystack = [alert.title, alert.acronym, alert.nct_id, alert.conditions, alert.institution,
@@ -70,28 +84,19 @@
   /* By cancer type, then by center. Inside a center, physician-confirmed alerts come first. */
   function renderGroups(shown, freshIds) {
     groups.textContent = "";
-    jump.textContent = "";
     var byType = {};
     shown.forEach(function (alert) {
-      (alert.cancer_types && alert.cancer_types.length ? alert.cancer_types : ["Other or several cancer types"]).forEach(function (type) {
-        (byType[type] = byType[type] || []).push(alert);
-      });
+      typesOf(alert).forEach(function (type) { (byType[type] = byType[type] || []).push(alert); });
     });
-    var names = typeOrder.filter(function (name) { return byType[name]; })
-      .concat(Object.keys(byType).filter(function (name) { return typeOrder.indexOf(name) === -1; }));
+    var names = orderTypes(Object.keys(byType));
+    if (typeFilter) names = names.filter(function (name) { return name === typeFilter; });
 
     names.forEach(function (name) {
       var items = byType[name];
       var id = "type-" + slug(name);
       var closed = !!closedTypes[name];
       var confirmed = items.filter(function (a) { return !isListed(a); }).length;
-      // One study open at three centers is three rows but one trial.
-      var studies = {};
-      items.forEach(function (a) { studies[a.nct_id] = true; });
-      var trialCount = Object.keys(studies).length;
-
-      jump.appendChild(el("a", { class: "type-chip", href: "#" + id },
-        name.replace(/ cancer$/, ""), el("span", { class: "type-chip-count", text: String(trialCount) })));
+      var trials = trialCount(items);
 
       var byCenter = {};
       items.forEach(function (alert) { (byCenter[alert.institution] = byCenter[alert.institution] || []).push(alert); });
@@ -115,26 +120,81 @@
       },
         el("span", { class: "type-caret", "aria-hidden": "true" }),
         el("span", { class: "type-name", text: name }),
-        el("span", { class: "type-meta", text: plural(trialCount, "trial") + " · " + plural(Object.keys(byCenter).length, "center") +
+        el("span", { class: "type-meta", text: plural(trials, "trial") + " · " + plural(Object.keys(byCenter).length, "center") +
           (confirmed ? " · " + confirmed + " confirmed by text" : "") }));
 
       groups.appendChild(el("section", { class: "type-group", id: id }, el("h3", { class: "type-title" }, head), body));
     });
   }
 
+  function orderTypes(names) {
+    return typeOrder.filter(function (name) { return names.indexOf(name) !== -1; })
+      .concat(names.filter(function (name) { return typeOrder.indexOf(name) === -1; }).sort());
+  }
+
+  /* One label in the left rail. Pressing it narrows the list, like a mail label. */
+  function railItem(label, count, pressed, onPick) {
+    return el("li", null, el("button", { class: "rail-item", type: "button", "aria-pressed": pressed ? "true" : "false", onclick: onPick },
+      el("span", { class: "rail-name", text: label }), el("span", { class: "rail-count", text: String(count) })));
+  }
+
+  function fillRail(holder, items) {
+    // Keep the keyboard where it was: the buttons are rebuilt each time.
+    var focused = holder.contains(document.activeElement)
+      ? Array.prototype.indexOf.call(holder.querySelectorAll("button"), document.activeElement) : -1;
+    holder.textContent = "";
+    items.forEach(function (item) { holder.appendChild(item); });
+    if (focused !== -1 && holder.querySelectorAll("button")[focused]) holder.querySelectorAll("button")[focused].focus();
+  }
+
+  function renderRail(found) {
+    // Counts follow the search and the other label, so a number is what a click would show.
+    var forTypes = found.filter(centerOk);
+    var forCenters = found.filter(typeOk);
+    var typeNames = {}, centerNames = {};
+    alerts.forEach(function (alert) {
+      typesOf(alert).forEach(function (name) { typeNames[name] = true; });
+      centerNames[alert.institution] = true;
+    });
+
+    var types = [railItem("All trials", trialCount(forTypes), !typeFilter, function () { pickType(""); })];
+    orderTypes(Object.keys(typeNames)).forEach(function (name) {
+      var inType = forTypes.filter(function (a) { return typesOf(a).indexOf(name) !== -1; });
+      types.push(railItem(name === OTHER ? "Other or several" : name.replace(/ cancer$/, ""), trialCount(inType),
+        typeFilter === name, function () { pickType(name); }));
+    });
+    fillRail(railTypes, types);
+
+    var centers = [railItem("All centers", forCenters.length, !centerFilter, function () { pickCenter(""); })];
+    Object.keys(centerNames).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (name) {
+      centers.push(railItem(name, forCenters.filter(function (a) { return a.institution === name; }).length,
+        centerFilter === name, function () { pickCenter(name); }));
+    });
+    fillRail(railCenters, centers);
+  }
+
+  function pickType(name) {
+    typeFilter = name;
+    if (name) delete closedTypes[name];   // picking a folded-away type opens it
+    render();
+  }
+  function pickCenter(name) { centerFilter = name; render(); }
+
   function render(freshIds) {
-    var shown = alerts.filter(matches);
+    var found = alerts.filter(matchesSearch);
+    var shown = found.filter(typeOk).filter(centerOk);
     var byType = view === "type";
     groups.hidden = !byType || !shown.length;
-    jump.hidden = !byType || !shown.length;
     list.hidden = byType || !shown.length;
     viewType.setAttribute("aria-pressed", byType ? "true" : "false");
     viewNew.setAttribute("aria-pressed", byType ? "false" : "true");
     if (byType) renderGroups(shown, freshIds); else renderNewest(shown, freshIds);
+    renderRail(found);
 
     empty.hidden = alerts.length !== 0;
     nomatch.hidden = !(alerts.length !== 0 && shown.length === 0);
     foot.hidden = !shown.length;
+    title.textContent = (typeFilter || "Open trials") + (centerFilter ? " at " + centerFilter : "");
 
     var centers = {}, confirmed = 0, listed = 0;
     alerts.forEach(function (alert) {
@@ -142,17 +202,12 @@
       if (isListed(alert)) listed += 1; else confirmed += 1;
     });
     if (!alerts.length) summary.textContent = "";
-    else if (shown.length !== alerts.length) summary.textContent = "Showing " + shown.length + " of " + alerts.length;
+    else if (shown.length !== alerts.length) summary.textContent = "Showing " + shown.length + " of " + plural(alerts.length, "listing");
     else {
       summary.textContent = plural(alerts.length, "listing") + " at " + plural(Object.keys(centers).length, "center") + " · " +
         (confirmed ? confirmed + " confirmed by a physician's text" + (listed ? " · " + listed + " from center lists" : "")
           : "all from center trial lists so far");
     }
-
-    Object.keys(centers).sort().forEach(function (name) {
-      var exists = Array.prototype.some.call(center.options, function (o) { return o.value === name; });
-      if (!exists) center.appendChild(el("option", { value: name, text: name }));
-    });
   }
 
   function load() {
@@ -189,18 +244,14 @@
   viewType.addEventListener("click", function () { setView("type"); });
   viewNew.addEventListener("click", function () { setView("new"); });
 
-  // A jump chip opens its cancer type if the reader had folded it away.
-  jump.addEventListener("click", function (event) {
-    var link = event.target.closest ? event.target.closest("a") : null;
-    if (!link) return;
-    var section = document.getElementById(link.getAttribute("href").slice(1));
-    var head = section && section.querySelector(".type-head");
-    if (head && head.getAttribute("aria-expanded") === "false") head.click();
-  });
-
   search.addEventListener("input", function () { render(); });
-  center.addEventListener("change", function () { render(); });
   document.getElementById("feed-form").addEventListener("submit", function (event) { event.preventDefault(); });
+  document.getElementById("feed-clear").addEventListener("click", function () {
+    search.value = "";
+    typeFilter = "";
+    centerFilter = "";
+    render();
+  });
 
   // "/" jumps to the search box, Escape clears it.
   document.addEventListener("keydown", function (event) {
