@@ -1,5 +1,5 @@
 /* Public trial list: loads alerts, then checks every few seconds for new ones.
-   The labels on the left narrow it to one cancer type or one center. The rows can
+   The labels on the left narrow it to one cancer type, one phase or one center. The rows can
    be grouped by cancer type and center, or shown newest first. */
 (function () {
   "use strict";
@@ -7,6 +7,7 @@
   var groups = document.getElementById("feed-groups");
   var list = document.getElementById("feed");
   var railTypes = document.getElementById("rail-types");
+  var railPhases = document.getElementById("rail-phases");
   var railCenters = document.getElementById("rail-centers");
   var title = document.getElementById("inbox-title");
   var empty = document.getElementById("feed-empty");
@@ -28,8 +29,11 @@
   var firstLoad = true;
   var view = "type";
   var typeFilter = "";       // "" means every cancer type
+  var phaseFilter = "";      // "" means every phase
   var centerFilter = "";     // "" means every center
   var OTHER = "Other or several cancer types";
+  var NO_PHASE = "No phase listed";
+  var PHASES = ["Phase 1", "Phase 2", "Phase 3", "Phase 4", NO_PHASE];
   try { if (window.localStorage.getItem("tu-view") === "new") view = "new"; } catch (e) { /* private mode */ }
 
   function plural(count, word) { return count + " " + word + (count === 1 ? "" : "s"); }
@@ -38,6 +42,13 @@
 
   function typesOf(alert) { return alert.cancer_types && alert.cancer_types.length ? alert.cancer_types : [OTHER]; }
   function typeOk(alert) { return !typeFilter || typesOf(alert).indexOf(typeFilter) !== -1; }
+  /* "Phase 1/2" counts as Phase 1 and as Phase 2; "Early Phase 1" as Phase 1. Studies the
+     registry gives no phase for (observational ones, for example) get their own label. */
+  function phasesOf(alert) {
+    var found = String(alert.phase || "").match(/[1-4]/g);
+    return found ? found.map(function (n) { return "Phase " + n; }) : [NO_PHASE];
+  }
+  function phaseOk(alert) { return !phaseFilter || phasesOf(alert).indexOf(phaseFilter) !== -1; }
   function centerOk(alert) { return !centerFilter || alert.institution === centerFilter; }
   function trialCount(items) {
     // One study open at three centers is three rows but one trial.
@@ -148,12 +159,14 @@
   }
 
   function renderRail(found) {
-    // Counts follow the search and the other label, so a number is what a click would show.
-    var forTypes = found.filter(centerOk);
-    var forCenters = found.filter(typeOk);
-    var typeNames = {}, centerNames = {};
+    // Counts follow the search and the other labels, so a number is what a click would show.
+    var forTypes = found.filter(phaseOk).filter(centerOk);
+    var forPhases = found.filter(typeOk).filter(centerOk);
+    var forCenters = found.filter(typeOk).filter(phaseOk);
+    var typeNames = {}, phaseNames = {}, centerNames = {};
     alerts.forEach(function (alert) {
       typesOf(alert).forEach(function (name) { typeNames[name] = true; });
+      phasesOf(alert).forEach(function (name) { phaseNames[name] = true; });
       centerNames[alert.institution] = true;
     });
 
@@ -164,6 +177,13 @@
         typeFilter === name, function () { pickType(name); }));
     });
     fillRail(railTypes, types);
+
+    var phases = [railItem("All phases", trialCount(forPhases), !phaseFilter, function () { pickPhase(""); })];
+    PHASES.filter(function (name) { return phaseNames[name]; }).forEach(function (name) {
+      var inPhase = forPhases.filter(function (a) { return phasesOf(a).indexOf(name) !== -1; });
+      phases.push(railItem(name, trialCount(inPhase), phaseFilter === name, function () { pickPhase(name); }));
+    });
+    fillRail(railPhases, phases);
 
     var centers = [railItem("All centers", forCenters.length, !centerFilter, function () { pickCenter(""); })];
     Object.keys(centerNames).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (name) {
@@ -178,11 +198,12 @@
     if (name) delete closedTypes[name];   // picking a folded-away type opens it
     render();
   }
+  function pickPhase(name) { phaseFilter = name; render(); }
   function pickCenter(name) { centerFilter = name; render(); }
 
   function render(freshIds) {
     var found = alerts.filter(matchesSearch);
-    var shown = found.filter(typeOk).filter(centerOk);
+    var shown = found.filter(typeOk).filter(phaseOk).filter(centerOk);
     var byType = view === "type";
     groups.hidden = !byType || !shown.length;
     list.hidden = byType || !shown.length;
@@ -194,7 +215,8 @@
     empty.hidden = alerts.length !== 0;
     nomatch.hidden = !(alerts.length !== 0 && shown.length === 0);
     foot.hidden = !shown.length;
-    title.textContent = (typeFilter || "Open trials") + (centerFilter ? " at " + centerFilter : "");
+    title.textContent = (typeFilter || "Open trials") + (phaseFilter ? " · " + phaseFilter : "") +
+      (centerFilter ? " at " + centerFilter : "");
 
     var centers = {}, confirmed = 0, listed = 0;
     alerts.forEach(function (alert) {
@@ -249,6 +271,7 @@
   document.getElementById("feed-clear").addEventListener("click", function () {
     search.value = "";
     typeFilter = "";
+    phaseFilter = "";
     centerFilter = "";
     render();
   });

@@ -235,18 +235,6 @@ a.chip-nct:hover { background: var(--accent-soft); }
 
 /* ---- how it works ------------------------------------------------------- */
 .page-head { padding: 36px 0 20px; }
-.steps { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 28px; padding-top: 44px; }
-.steps-group { border-top: 2px solid var(--line-strong); padding-top: 12px; }
-.steps-auto { border-top-color: var(--signal); }
-.steps-label { font-size: .9rem; font-weight: 700; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.steps-auto .steps-label { color: var(--signal-deep); }
-.steps-loop { font-weight: 400; font-size: .85rem; }
-.steps-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 24px; }
-.step { display: grid; gap: 6px; align-content: start; }
-.step-num { font-size: 1.5rem; font-weight: 500; line-height: 1; color: var(--muted); }
-.steps-auto .step-num { color: var(--signal); }
-.step p { margin: 0; font-size: .93rem; color: var(--ink-soft); }
-
 .try { scroll-margin-top: 84px; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 56px; align-items: start; margin-top: 64px; }
 .try-side { display: grid; gap: 26px; }
 .try-side h2 { font-size: 1.4rem; font-weight: 400; margin-bottom: 8px; }
@@ -442,7 +430,7 @@ body.presenting .demo-phone-col .phone-screen { height: clamp(420px, calc(100vh 
 
 /* ---- small screens ------------------------------------------------------ */
 @media (max-width: 900px) {
-  .admin-grid, .demo-grid, .try, .steps, .join-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .admin-grid, .demo-grid, .try, .join-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .mail { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .rail { position: static; max-height: none; overflow: visible; padding: 0; }
   .rail-group { display: flex; align-items: center; gap: 10px; }
@@ -457,9 +445,6 @@ body.presenting .demo-phone-col .phone-screen { height: clamp(420px, calc(100vh 
   .intro-copy { padding: 22px 22px 24px; }
   .try-side { display: contents; }
   .try-side > :first-child { order: -1; }
-  .steps-list { grid-auto-flow: row; gap: 16px; }
-  .step { grid-template-columns: 34px minmax(0, 1fr); gap: 2px 8px; }
-  .step .step-num { grid-row: span 2; font-size: 1.7rem; }
   .demo-phone-col { position: static; }
   .explain-list > div { grid-template-columns: minmax(0, 1fr); }
 }

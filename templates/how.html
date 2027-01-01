@@ -14,44 +14,6 @@
   </div>
 </section>
 
-<section class="wrap steps" aria-label="The five steps">
-  <div class="steps-group">
-    <p class="steps-label">Once</p>
-    <ol class="steps-list">
-      <li class="step">
-        <span class="step-num" aria-hidden="true">1</span>
-        <h3>The physician signs up</h3>
-        <p>On the <a href="{{ url_for('join') }}">sign-up page</a>, or in person with our team. Their mobile number is stored privately and never shown.</p>
-      </li>
-      <li class="step">
-        <span class="step-num" aria-hidden="true">2</span>
-        <h3>Our team approves them</h3>
-        <p>A person checks every sign-up before any text goes out.</p>
-      </li>
-    </ol>
-  </div>
-  <div class="steps-group steps-auto">
-    <p class="steps-label">Automatic <span class="steps-loop muted">These three repeat on their own</span></p>
-    <ol class="steps-list" start="3">
-      <li class="step">
-        <span class="step-num" aria-hidden="true">3</span>
-        <h3>{{ app_name }} texts them</h3>
-        <p><q>Do you have any new clinical trials open? Reply 1 for yes, 2 for no.</q></p>
-      </li>
-      <li class="step">
-        <span class="step-num" aria-hidden="true">4</span>
-        <h3>They reply</h3>
-        <p>A trial name, an NCT number or a screenshot, plus an optional note for other physicians. A few seconds between patients.</p>
-      </li>
-      <li class="step">
-        <span class="step-num" aria-hidden="true">5</span>
-        <h3>Matched, checked and posted</h3>
-        <p>The reply is matched to its ClinicalTrials.gov record and the physician confirms. Our team gives it a quick check, then it goes live.</p>
-      </li>
-    </ol>
-  </div>
-</section>
-
 <section class="wrap try" id="try">
   <div>
     <div class="phone phone-try" id="try-phone" data-app-name="{{ app_name }}">

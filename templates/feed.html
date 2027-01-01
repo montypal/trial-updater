@@ -34,6 +34,10 @@
       <ul id="rail-types" class="rail-list" aria-labelledby="rail-types-label"></ul>
     </div>
     <div class="rail-group">
+      <h2 class="rail-label" id="rail-phases-label">Phase</h2>
+      <ul id="rail-phases" class="rail-list" aria-labelledby="rail-phases-label"></ul>
+    </div>
+    <div class="rail-group">
       <h2 class="rail-label" id="rail-centers-label">Center</h2>
       <ul id="rail-centers" class="rail-list" aria-labelledby="rail-centers-label"></ul>
     </div>
@@ -59,11 +63,11 @@
     </div>
     <div id="feed-nomatch" class="empty" hidden>
       <h3>Nothing matches</h3>
-      <p>Try a different search, cancer type or center.</p>
+      <p>Try a different search, cancer type, phase or center.</p>
       <p><button type="button" id="feed-clear" class="link-btn">Show all trials</button></p>
     </div>
     <div class="inbox-foot-row">
-      <p class="inbox-foot muted" id="feed-foot" hidden>Dates marked <q>CT.gov</q> are when ClinicalTrials.gov last updated that study's record. A study that fits two cancer types is listed under both.</p>
+      <p class="inbox-foot muted" id="feed-foot" hidden>Dates marked <q>CT.gov</q> are when ClinicalTrials.gov last updated that study's record. A study that fits two cancer types is listed under both, and a Phase 1/2 study counts as both Phase 1 and Phase 2.</p>
       <p class="inbox-live muted"><span id="feed-live-dot" class="live-dot is-off" aria-hidden="true"></span><span id="feed-checked">Connecting</span></p>
     </div>
   </section>
