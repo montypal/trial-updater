@@ -53,6 +53,27 @@
       </div>
     </div>
 
+    <div class="filter-row" role="group" aria-label="More filters">
+      <label class="visually-hidden" for="filter-design">Study design</label>
+      <select id="filter-design" class="filter-select" data-any="Any study design"></select>
+      <label class="visually-hidden" for="filter-masking">Blinding</label>
+      <select id="filter-masking" class="filter-select" data-any="Open label or blinded"></select>
+      <label class="visually-hidden" for="filter-status">Registry status</label>
+      <select id="filter-status" class="filter-select" data-any="Any registry status"></select>
+      <label class="visually-hidden" for="filter-source">Where the listing came from</label>
+      <select id="filter-source" class="filter-select">
+        <option value="">Any source</option>
+        <option value="confirmed">Confirmed by a physician's text</option>
+        <option value="listed">From center trial lists</option>
+      </select>
+      <label class="visually-hidden" for="filter-note">Physician notes</label>
+      <select id="filter-note" class="filter-select">
+        <option value="">With or without a note</option>
+        <option value="note">Has a physician's note</option>
+      </select>
+      <button type="button" id="filter-clear" class="link-btn filter-clear" hidden>Clear filters</button>
+    </div>
+
     <div id="feed-groups" class="feed-groups" data-types='{{ cancer_types | tojson }}'></div>
     <ol id="feed" class="feed" aria-live="polite" hidden></ol>
 
@@ -63,7 +84,7 @@
     </div>
     <div id="feed-nomatch" class="empty" hidden>
       <h3>Nothing matches</h3>
-      <p>Try a different search, cancer type, phase or center.</p>
+      <p>Try a different search or fewer filters.</p>
       <p><button type="button" id="feed-clear" class="link-btn">Show all trials</button></p>
     </div>
     <div class="inbox-foot-row">

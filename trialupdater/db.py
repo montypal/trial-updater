@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     status TEXT NOT NULL DEFAULT 'approved',   -- 'pending' (waiting for the team), 'approved', 'rejected'
     note TEXT,                                 -- the physician's own short note for other physicians
     registry_updated TEXT,                     -- date ClinicalTrials.gov last updated the record
+    study_design TEXT,                         -- 'Randomized', 'Single arm', 'Observational', ...
+    masking TEXT,                              -- 'Open label' or 'Blinded'
     reviewed_at TEXT,
     UNIQUE (physician_id, nct_id)
 );
@@ -136,6 +138,8 @@ ADDED_COLUMNS = [
     ("alerts", "note", "TEXT"),
     ("alerts", "registry_updated", "TEXT"),
     ("alerts", "reviewed_at", "TEXT"),
+    ("alerts", "study_design", "TEXT"),
+    ("alerts", "masking", "TEXT"),
     ("physicians", "enroll_status", "TEXT NOT NULL DEFAULT 'approved'"),
     ("physicians", "signup_source", "TEXT NOT NULL DEFAULT 'team'"),
 ]
@@ -262,7 +266,8 @@ def list_messages(physician_id, after_id=0, limit=200):
 
 PUBLIC_ALERT_COLUMNS = (
     "id, nct_id, title, acronym, phase, conditions, sponsor, ctgov_status, site_listed, "
-    "site_status, institution, physician_display, source, created_at, note, registry_updated"
+    "site_status, institution, physician_display, source, created_at, note, registry_updated, "
+    "study_design, masking"
 )
 
 

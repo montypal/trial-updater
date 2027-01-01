@@ -14,6 +14,7 @@ FIELDS = ",".join([
     "NCTId", "BriefTitle", "Acronym", "OverallStatus", "Phase", "Condition",
     "LeadSponsorName", "OrgStudyId", "LocationFacility", "LocationStatus",
     "LocationCity", "LocationState", "LastUpdatePostDate",
+    "StudyType", "DesignAllocation", "DesignMasking",
 ])
 TIMEOUT = 12
 HEADERS = {"User-Agent": "trial-updater/1.0", "Accept": "application/json"}
@@ -80,6 +81,25 @@ def phase_label(phases):
     return "Phase " + "/".join(names)
 
 
+def design_label(study_type, allocation):
+    """How the study is set up, in the registry's own terms: randomized, single arm and so on."""
+    if study_type == "OBSERVATIONAL":
+        return "Observational"
+    if study_type == "EXPANDED_ACCESS":
+        return "Expanded access"
+    if study_type != "INTERVENTIONAL":
+        return None
+    return {"RANDOMIZED": "Randomized", "NON_RANDOMIZED": "Non-randomized",
+            "NA": "Single arm"}.get(allocation)      # the registry's "N/A" means one group
+
+
+def masking_label(masking):
+    """Open label, or blinded (the registry calls it masking). None when it is not given."""
+    if not masking:
+        return None
+    return "Open label" if masking == "NONE" else "Blinded"
+
+
 def _site_check(locations, institution):
     """Does the registry list this center as a site, and with what status?"""
     aliases = institutions.aliases_for(institution)
@@ -96,12 +116,16 @@ def _to_candidate(study, institution):
     ident = section.get("identificationModule", {})
     locations = section.get("contactsLocationsModule", {}).get("locations", [])
     site_listed, site_status = _site_check(locations, institution)
+    design = section.get("designModule", {})
+    design_info = design.get("designInfo", {})
     return {
         "nct_id": ident.get("nctId"),
         "title": ident.get("briefTitle") or "",
         "acronym": ident.get("acronym"),
         "org_study_id": ident.get("orgStudyIdInfo", {}).get("id"),
-        "phase": phase_label(section.get("designModule", {}).get("phases")),
+        "phase": phase_label(design.get("phases")),
+        "study_design": design_label(design.get("studyType"), design_info.get("allocation")),
+        "masking": masking_label(design_info.get("maskingInfo", {}).get("masking")),
         "conditions": section.get("conditionsModule", {}).get("conditions", [])[:4],
         "sponsor": section.get("sponsorCollaboratorsModule", {}).get("leadSponsor", {}).get("name"),
         "ctgov_status": status_label(section.get("statusModule", {}).get("overallStatus")),

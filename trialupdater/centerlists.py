@@ -102,19 +102,21 @@ def add_entry(candidate, center):
                candidate.get("phase"), "; ".join(candidate.get("conditions") or []),
                candidate.get("sponsor"), candidate.get("ctgov_status"),
                None if site_listed is None else int(bool(site_listed)),
-               candidate.get("site_status"), candidate.get("registry_updated"))
+               candidate.get("site_status"), candidate.get("registry_updated"),
+               candidate.get("study_design"), candidate.get("masking"))
     refreshed = db.execute_rowcount(
         """UPDATE alerts SET title = ?, acronym = ?, phase = ?, conditions = ?, sponsor = ?,
-               ctgov_status = ?, site_listed = ?, site_status = ?, registry_updated = ?
+               ctgov_status = ?, site_listed = ?, site_status = ?, registry_updated = ?,
+               study_design = ?, masking = ?
            WHERE physician_id IS NULL AND nct_id = ? AND institution = ?""",
         (*details, candidate["nct_id"], center))
     if refreshed:
         return False                 # already on the list: its registry details are now current
     db.execute(
         """INSERT INTO alerts (physician_id, title, acronym, phase, conditions, sponsor,
-               ctgov_status, site_listed, site_status, registry_updated, nct_id, institution,
-               physician_display, source, channel, created_at, status)
-           VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, 'approved')""",
+               ctgov_status, site_listed, site_status, registry_updated, study_design, masking,
+               nct_id, institution, physician_display, source, channel, created_at, status)
+           VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, 'approved')""",
         (*details, candidate["nct_id"], center, SENDER, SOURCE, db.now_iso()))
     return True
 

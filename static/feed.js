@@ -1,6 +1,8 @@
 /* Public trial list: loads alerts, then checks every few seconds for new ones.
-   The labels on the left narrow it to one cancer type, one phase or one center. The rows can
-   be grouped by cancer type and center, or shown newest first. */
+   The labels on the left narrow it to one cancer type, one phase or one center, and the
+   row of menus above the list narrows it further (study design, blinding, registry status,
+   where the listing came from). The rows can be grouped by cancer type and center, or shown
+   newest first. */
 (function () {
   "use strict";
   var el = TU.el;
@@ -17,6 +19,13 @@
   var summary = document.getElementById("feed-summary");
   var checked = document.getElementById("feed-checked");
   var liveDot = document.getElementById("feed-live-dot");
+  var filterDesign = document.getElementById("filter-design");
+  var filterMasking = document.getElementById("filter-masking");
+  var filterStatus = document.getElementById("filter-status");
+  var filterSource = document.getElementById("filter-source");
+  var filterNote = document.getElementById("filter-note");
+  var filterClear = document.getElementById("filter-clear");
+  var menus = [filterDesign, filterMasking, filterStatus, filterSource, filterNote];
   var viewType = document.getElementById("view-type");
   var viewNew = document.getElementById("view-new");
   var typeOrder = [];
@@ -55,6 +64,49 @@
     var studies = {};
     items.forEach(function (a) { studies[a.nct_id] = true; });
     return Object.keys(studies).length;
+  }
+
+  /* The menus above the list. Each one left on its first choice lets everything through. */
+  function menusOk(alert) {
+    if (filterDesign.value && alert.study_design !== filterDesign.value) return false;
+    if (filterMasking.value && alert.masking !== filterMasking.value) return false;
+    if (filterStatus.value && alert.ctgov_status !== filterStatus.value) return false;
+    if (filterSource.value && (filterSource.value === "listed") !== isListed(alert)) return false;
+    if (filterNote.value && !alert.note) return false;
+    return true;
+  }
+
+  /* A menu offers only what the registry actually says about the trials on the list. */
+  function fillMenu(select, order, values) {
+    var names = order.filter(function (name) { return values[name]; })
+      .concat(Object.keys(values).filter(function (name) { return order.indexOf(name) === -1; }).sort());
+    if (select.value && names.indexOf(select.value) === -1) names.push(select.value);
+    var wanted = [""].concat(names).join("|");
+    var have = Array.prototype.map.call(select.options, function (o) { return o.value; }).join("|");
+    if (wanted === have) return;
+    var picked = select.value;
+    select.textContent = "";
+    select.appendChild(el("option", { value: "", text: select.getAttribute("data-any") }));
+    names.forEach(function (name) { select.appendChild(el("option", { value: name, text: name })); });
+    select.value = picked;
+  }
+
+  function renderMenus() {
+    var designs = {}, maskings = {}, statuses = {};
+    alerts.forEach(function (alert) {
+      if (alert.study_design) designs[alert.study_design] = true;
+      if (alert.masking) maskings[alert.masking] = true;
+      if (alert.ctgov_status) statuses[alert.ctgov_status] = true;
+    });
+    fillMenu(filterDesign, ["Randomized", "Non-randomized", "Single arm", "Observational", "Expanded access"], designs);
+    fillMenu(filterMasking, ["Open label", "Blinded"], maskings);
+    fillMenu(filterStatus, ["Recruiting", "Not yet recruiting", "Enrolling by invitation", "Active, not recruiting"], statuses);
+    var any = false;
+    menus.forEach(function (select) {
+      select.classList.toggle("is-on", !!select.value);
+      if (select.value) any = true;
+    });
+    filterClear.hidden = !any;
   }
 
   function matchesSearch(alert) {
@@ -202,7 +254,8 @@
   function pickCenter(name) { centerFilter = name; render(); }
 
   function render(freshIds) {
-    var found = alerts.filter(matchesSearch);
+    renderMenus();
+    var found = alerts.filter(matchesSearch).filter(menusOk);
     var shown = found.filter(typeOk).filter(phaseOk).filter(centerOk);
     var byType = view === "type";
     groups.hidden = !byType || !shown.length;
@@ -241,7 +294,7 @@
         var fresh = firstLoad ? [] : incoming.filter(function (a) { return a.id > newestId; })
           .map(function (a) { return a.id; });
         var signature = function (items) {
-          return items.map(function (a) { return [a.id, a.note || "", a.registry_updated || "", a.ctgov_status || ""].join("|"); }).join(",");
+          return items.map(function (a) { return [a.id, a.note || "", a.registry_updated || "", a.ctgov_status || "", a.study_design || "", a.masking || ""].join("|"); }).join(",");
         };
         var changed = firstLoad || signature(incoming) !== signature(alerts);
         alerts = incoming;
@@ -268,11 +321,15 @@
 
   search.addEventListener("input", function () { render(); });
   document.getElementById("feed-form").addEventListener("submit", function (event) { event.preventDefault(); });
+  menus.forEach(function (select) { select.addEventListener("change", function () { render(); }); });
+  function clearMenus() { menus.forEach(function (select) { select.value = ""; }); }
+  filterClear.addEventListener("click", function () { clearMenus(); render(); });
   document.getElementById("feed-clear").addEventListener("click", function () {
     search.value = "";
     typeFilter = "";
     phaseFilter = "";
     centerFilter = "";
+    clearMenus();
     render();
   });
 

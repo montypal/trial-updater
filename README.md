@@ -72,6 +72,10 @@ A sign-up or report from a center outside the pilot area (Southern California) i
 
 The front page groups trials under Bladder and urothelial, Kidney, Prostate, Testicular and germ cell, Adrenal and Penile cancer, then by center. The type is read from the conditions ClinicalTrials.gov lists for the study (`trialupdater/cancertypes.py`). Nothing is guessed: a study naming two of these cancers is listed under both, and one naming none goes under "Other or several cancer types".
 
+## Filters
+
+Besides cancer type and center, the front page can be narrowed by phase, study design (randomized, non-randomized, single arm, observational, expanded access), blinding (open label or blinded), the study's registry status, where the listing came from (a physician's text or a center's trial list) and whether it carries a physician's note. Phase, design, blinding and status are all read from the ClinicalTrials.gov record (`trialupdater/ctgov.py`); a study the registry gives no value for is simply left out when that filter is on. Entries saved before design and blinding were stored pick them up the next time "Check for new ones" runs on the Setup tab.
+
 ## The starting list
 
 A brand-new alert list is empty until physicians start texting. To show what a filled list looks like, the admin **Setup** tab has an optional **Import from TrialTree** button.

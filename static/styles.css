@@ -145,6 +145,10 @@ kbd { font-family: var(--mono); font-size: .8rem; }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent-deep); box-shadow: 0 1px 2px rgba(16, 32, 60, .18); }
 
+.filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 12px; }
+.filter-select { font-size: .86rem; color: var(--ink-soft); min-height: 34px; padding: 4px 10px 4px 12px; border-radius: 17px; cursor: pointer; max-width: 100%; }
+.filter-select.is-on { background: #d6e4fa; border-color: #a9c4f0; color: var(--ink); font-weight: 500; }
+.filter-clear { font-size: .86rem; margin-left: 4px; }
 .feed-groups, .inbox > .feed { background: var(--surface); border: 0; border-radius: 16px; overflow: hidden; }
 .feed-groups .feed { border: 0; border-radius: 0; }
 .type-group { scroll-margin-top: 80px; border-top: 1px solid var(--line); }
@@ -439,6 +443,8 @@ body.presenting .demo-phone-col .phone-screen { height: clamp(420px, calc(100vh 
   .rail-list { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; min-width: 0; }
   .rail-item { width: auto; white-space: nowrap; background: var(--surface); border: 1px solid var(--line-strong); min-height: 36px; }
   .rail-item[aria-pressed="true"] { border-color: #a9c4f0; }
+  .filter-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 12px; }
+  .filter-select, .filter-clear { flex: none; white-space: nowrap; }
   .has-rail .brand { width: auto; }
   .intro.has-photo { grid-template-columns: minmax(0, 1fr); }
   .intro-photo { order: -1; min-height: 190px; }

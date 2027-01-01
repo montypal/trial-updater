@@ -71,11 +71,13 @@ class CenterListTest(unittest.TestCase):
     def test_importing_again_refreshes_registry_details(self):
         centerlists.add_entry(candidate("NCT04510597"), "City of Hope")
         newer = dict(candidate("NCT04510597"), ctgov_status="Active, not recruiting",
-                     registry_updated="2026-10-08")
+                     registry_updated="2026-10-08", study_design="Randomized", masking="Open label")
         self.assertFalse(centerlists.add_entry(newer, "City of Hope"))
         row = db.one("SELECT * FROM alerts")
         self.assertEqual(row["ctgov_status"], "Active, not recruiting")
         self.assertEqual(row["registry_updated"], "2026-10-08")
+        self.assertEqual(row["study_design"], "Randomized")
+        self.assertEqual(row["masking"], "Open label")
 
     def test_physician_alert_replaces_list_entry_and_sorts_first(self):
         centerlists.add_entry(candidate("NCT04510597"), "City of Hope")

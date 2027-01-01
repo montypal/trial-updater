@@ -272,8 +272,8 @@ def post_alert(physician, candidate, source, channel, note=None, approved=None):
             """INSERT INTO alerts (physician_id, nct_id, title, acronym, phase, conditions, sponsor,
                                    ctgov_status, site_listed, site_status, institution,
                                    physician_display, source, channel, created_at, status, note,
-                                   registry_updated, reviewed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   registry_updated, reviewed_at, study_design, masking)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (physician["id"], candidate["nct_id"], candidate.get("title") or candidate["nct_id"],
              candidate.get("acronym"), candidate.get("phase"),
              "; ".join(candidate.get("conditions") or []), candidate.get("sponsor"),
@@ -281,7 +281,7 @@ def post_alert(physician, candidate, source, channel, note=None, approved=None):
              None if site_listed is None else int(bool(site_listed)),
              candidate.get("site_status"), physician["institution"], physician["display_name"],
              source, channel, now, status, clean_note(note), candidate.get("registry_updated"),
-             now if approved else None),
+             now if approved else None, candidate.get("study_design"), candidate.get("masking")),
         )
     except sqlite3.IntegrityError:
         existing = db.one(

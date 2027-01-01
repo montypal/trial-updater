@@ -16,7 +16,7 @@ os.environ.setdefault("ADMIN_PASSWORD", "test-only-password")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app as webapp  # noqa: E402
-from trialupdater import cancertypes, db, engine, institutions  # noqa: E402
+from trialupdater import cancertypes, ctgov, db, engine, institutions  # noqa: E402
 
 HEADERS = {"X-Requested-With": "TrialUpdater"}
 SIGNUP = {"first_name": "Sample", "last_name": "Tester", "institution": "City of Hope",
@@ -107,7 +107,8 @@ class SignUpTests(unittest.TestCase):
         engine.post_alert(db.get_physician(person["id"]), {
             "nct_id": "NCT04510597", "title": "A Study Title", "acronym": "PROBE", "phase": "Phase 3",
             "conditions": ["Kidney Cancer"], "sponsor": "A Sponsor", "ctgov_status": "Recruiting",
-            "site_listed": True, "site_status": "Recruiting"}, "text", "sim", note="Needs 5 more patients")
+            "site_listed": True, "site_status": "Recruiting", "study_design": "Randomized",
+            "masking": "Blinded"}, "text", "sim", note="Needs 5 more patients")
         self.assertEqual(self.client.get("/api/alerts").get_json()["alerts"], [])
         alert = db.one("SELECT id FROM alerts")
         self.assertTrue(engine.review_alert(alert["id"], True)[0])
@@ -115,8 +116,38 @@ class SignUpTests(unittest.TestCase):
         shown = self.client.get("/api/alerts").get_json()["alerts"]
         self.assertEqual(shown[0]["note"], "Needs 5 more patients")
         self.assertEqual(shown[0]["cancer_types"], ["Kidney cancer"])
+        self.assertEqual((shown[0]["study_design"], shown[0]["masking"]), ("Randomized", "Blinded"))
         self.assertNotIn("5550142", body.replace("-", "").replace(" ", ""))
         self.assertNotIn("phone", body)
+
+
+class StudyDesignTests(unittest.TestCase):
+    """Design and blinding are read from the registry record, never guessed."""
+
+    def test_design_labels(self):
+        self.assertEqual(ctgov.design_label("INTERVENTIONAL", "RANDOMIZED"), "Randomized")
+        self.assertEqual(ctgov.design_label("INTERVENTIONAL", "NON_RANDOMIZED"), "Non-randomized")
+        self.assertEqual(ctgov.design_label("INTERVENTIONAL", "NA"), "Single arm")
+        self.assertEqual(ctgov.design_label("OBSERVATIONAL", None), "Observational")
+        self.assertEqual(ctgov.design_label("EXPANDED_ACCESS", None), "Expanded access")
+        self.assertIsNone(ctgov.design_label("INTERVENTIONAL", None))
+        self.assertIsNone(ctgov.design_label(None, None))
+
+    def test_masking_labels(self):
+        self.assertEqual(ctgov.masking_label("NONE"), "Open label")
+        self.assertEqual(ctgov.masking_label("DOUBLE"), "Blinded")
+        self.assertIsNone(ctgov.masking_label(None))
+
+    def test_read_from_a_registry_record(self):
+        record = {"protocolSection": {
+            "identificationModule": {"nctId": "NCT04510597", "briefTitle": "A Study Title"},
+            "designModule": {"studyType": "INTERVENTIONAL", "phases": ["PHASE3"],
+                             "designInfo": {"allocation": "RANDOMIZED", "maskingInfo": {"masking": "NONE"}}}}}
+        found = ctgov._to_candidate(record, "City of Hope")
+        self.assertEqual((found["phase"], found["study_design"], found["masking"]),
+                         ("Phase 3", "Randomized", "Open label"))
+        bare = ctgov._to_candidate({"protocolSection": {"identificationModule": {"nctId": "NCT04510597"}}}, "")
+        self.assertEqual((bare["study_design"], bare["masking"]), (None, None))
 
 
 if __name__ == "__main__":

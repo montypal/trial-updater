@@ -147,6 +147,8 @@
         target: "_blank", rel: "noopener", text: alert.nct_id + " ↗"
       })));
     if (hasPhase) chips.appendChild(el("li", { class: "chip", text: alert.phase }));
+    if (alert.study_design) chips.appendChild(el("li", { class: "chip", text: alert.study_design }));
+    if (alert.masking) chips.appendChild(el("li", { class: "chip", text: alert.masking }));
     conditions.slice(0, 3).forEach(function (condition) { chips.appendChild(el("li", { class: "chip", text: condition })); });
 
     var detail = el("div", { class: "alert-detail" },
